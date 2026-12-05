@@ -15,7 +15,7 @@
     #fs-log { white-space: pre-wrap; font-family: var(--faceify-font-mono); font-size: 0.8rem; background: var(--faceify-bg-card); border-radius: 12px; padding: 14px; }
     @media (max-width: 768px) { .fs-grid { grid-template-columns: 1fr; } }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
 <div id="faceify-landmark-app">
@@ -23,7 +23,8 @@
     <h1 class="fcf-title-md">Full swap test: <span class="fcf-cyan-text">APAC-Face vs MediaPipe</span></h1>
     <p class="fcf-subtitle" style="margin:0">Both called through the same MediaPipe-style API on the WFLW gallery faces (hand-labelled).
       Left: Google MediaPipe Face Landmarker. Right: ApacFaceLandmarker (MediaPipe's landmark model not used).</p>
-    <div class="fcf-hero-actions"><button class="fcf-btn fcf-btn-primary" id="fs-run">Run on the gallery</button></div>
+    <div class="fcf-hero-actions"><button class="fcf-btn fcf-btn-primary" id="fs-run">Run on the gallery</button>
+      <button class="fcf-btn fcf-btn-secondary" id="fs-multi">Several faces in one photo</button></div>
     <div class="fs-grid">
       <figure><canvas id="fs-mp"></canvas><figcaption id="fs-mp-cap">MediaPipe</figcaption></figure>
       <figure><canvas id="fs-apac"></canvas><figcaption id="fs-apac-cap">APAC-Face (drop-in)</figcaption></figure>
@@ -41,24 +42,52 @@ const mp = await vision.FaceLandmarker.createFromOptions(fileset, {
   baseOptions: { modelAssetPath: "./models/face_landmarker.task", delegate: "GPU" }, runningMode: "IMAGE",
   numFaces: 1, outputFacialTransformationMatrixes: true });
 const apac = await ApacFaceLandmarker.createFromOptions(vision, fileset, { runningMode: "IMAGE" });
-document.getElementById("fs-log").textContent = "Models ready (MediaPipe + ApacFaceLandmarker).";
+document.getElementById("fs-log").textContent = `Models ready (MediaPipe + ApacFaceLandmarker, network on ${apac.backend}).`;
 window.__fs = { mp, apac, vision };
 const TESS = vision.FaceLandmarker.FACE_LANDMARKS_TESSELATION;
 // 68 shared points: MediaPipe vertex <-> iBUG 68 (same table as the Python benchmark)
 const MP68 = [162,234,93,58,172,136,149,148,152,377,378,365,397,288,323,454,389,70,63,105,66,107,336,296,334,293,300,168,197,5,4,75,97,2,326,305,33,160,158,133,153,144,362,385,387,263,373,380,61,39,37,0,267,269,291,405,314,17,84,181,78,81,13,311,308,402,14,178];
 
-function draw(canvas, img, lms, color) {
-  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+function draw(canvas, img, lms, color) {   // lms: one face's landmarks, or a list of faces
+  canvas.width = img.naturalWidth || img.width; canvas.height = img.naturalHeight || img.height;
   const c = canvas.getContext("2d");
   c.drawImage(img, 0, 0);
   if (!lms) return;
   const W = canvas.width, H = canvas.height;
-  c.strokeStyle = color + "66"; c.lineWidth = 0.6; c.beginPath();
-  for (const { start, end } of TESS) { c.moveTo(lms[start].x * W, lms[start].y * H); c.lineTo(lms[end].x * W, lms[end].y * H); }
-  c.stroke();
-  c.fillStyle = color;
-  for (const i of MP68) { c.beginPath(); c.arc(lms[i].x * W, lms[i].y * H, 1.6, 0, 6.3); c.fill(); }
+  for (const face of Array.isArray(lms[0]) ? lms : [lms]) {
+    c.strokeStyle = color + "66"; c.lineWidth = 0.6; c.beginPath();
+    for (const { start, end } of TESS) { c.moveTo(face[start].x * W, face[start].y * H); c.lineTo(face[end].x * W, face[end].y * H); }
+    c.stroke();
+    c.fillStyle = color;
+    for (const i of MP68) { c.beginPath(); c.arc(face[i].x * W, face[i].y * H, 1.6, 0, 6.3); c.fill(); }
+  }
 }
+
+// Several faces: gallery photos placed side by side on one canvas; both models asked for up to 4 faces.
+document.getElementById("fs-multi").onclick = async () => {
+  const bench = await (await fetch("./data/wflw_benchmark.json")).json();
+  const imgs = [];
+  for (const s of bench.samples.slice(0, 3)) {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = s.imagePath; });
+    imgs.push(img);
+  }
+  const H = 256, sheet = document.createElement("canvas");
+  sheet.width = imgs.reduce((t, im) => t + Math.round(im.naturalWidth * H / im.naturalHeight), 0); sheet.height = H;
+  let x = 0;
+  for (const im of imgs) { const w = Math.round(im.naturalWidth * H / im.naturalHeight); sheet.getContext("2d").drawImage(im, x, 0, w, H); x += w; }
+  await mp.setOptions({ numFaces: 4 }); await apac.setOptions({ numFaces: 4 });
+  const a = mp.detect(sheet), b = await apac.detect(sheet);
+  await mp.setOptions({ numFaces: 1 }); await apac.setOptions({ numFaces: 1 });
+  draw(document.getElementById("fs-mp"), sheet, a.faceLandmarks, "#00b8d4");
+  draw(document.getElementById("fs-apac"), sheet, b.faceLandmarks, "#f59e0b");
+  const cx = (f) => f.reduce((t, p) => t + p.x, 0) / f.length;
+  window.__fsMulti = { mp: a.faceLandmarks.length, apac: b.faceLandmarks.length, matrices: b.facialTransformationMatrixes.length,
+    apacCentres: b.faceLandmarks.map(cx), mpCentres: a.faceLandmarks.map(cx) };
+  document.getElementById("fs-mp-cap").textContent = `MediaPipe: ${a.faceLandmarks.length} faces`;
+  document.getElementById("fs-apac-cap").textContent = `APAC-Face drop-in: ${b.faceLandmarks.length} faces`;
+  log(`Several faces (${imgs.length} photos side by side): MediaPipe found ${a.faceLandmarks.length}, APAC-Face ${b.faceLandmarks.length}`);
+};
 
 function nme68(lms, W, H, gt, offset) {   // annotation convention: MediaPipe's style offset applied, like the benchmark
   const p = MP68.map((i) => [lms[i].x * W - 0.5, lms[i].y * H - 0.5]);
@@ -100,7 +129,7 @@ document.getElementById("fs-run").onclick = async () => {
   }
   const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
   const med = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
-  window.__fsResult = { faces: res.mp.length, mp: mean(res.mp), apac: mean(res.apac),
+  window.__fsResult = { faces: res.mp.length, mp: mean(res.mp), apac: mean(res.apac), perFace: res,
     wins: res.mp.filter((v, i) => res.apac[i] < v).length, agree: mean(res.agree), ms: med(res.ms), layout: res.layout };
   log(`Faces (both found): ${res.mp.length}`);
   log(`68-point error vs hand labels: MediaPipe ${(mean(res.mp) * 100).toFixed(2)}%  |  APAC-Face drop-in ${(mean(res.apac) * 100).toFixed(2)}%`);

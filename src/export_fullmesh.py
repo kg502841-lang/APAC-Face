@@ -31,7 +31,7 @@ class _Export(torch.nn.Module):
         return self.model.forward_all(x)
 
 
-def export(cfg: dict, checkpoint: str = "fullmesh") -> None:
+def export(cfg: dict, checkpoint: str = "fullmesh_fast") -> None:
     ck = resolve_path(cfg["paths"]["checkpoints"])
     web = resolve_path(cfg["paths"]["web"]) / "models"
     model, meta = load_inference_checkpoint(ck / f"{checkpoint}.pth", torch.device("cpu"))
@@ -68,7 +68,7 @@ def export(cfg: dict, checkpoint: str = "fullmesh") -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export the full-swap model for the browser")
     parser.add_argument("--config", default=None)
-    parser.add_argument("--checkpoint", default="fullmesh")
+    parser.add_argument("--checkpoint", default="fullmesh_fast", help="fullmesh_fast (deployed) or fullmesh")
     args = parser.parse_args()
     export(load_config(args.config), args.checkpoint)
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import time
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -59,10 +60,16 @@ def correct_mesh(mesh: np.ndarray, pts98: np.ndarray, offset: np.ndarray, sigma:
 
 
 class FullSwapPredictor:
-    def __init__(self, cfg: dict[str, Any], checkpoint: str = "fullmesh", device: str = "auto"):
+    def __init__(self, cfg: dict[str, Any], checkpoint: str = "fullmesh", device: str = "auto",
+                 onnx: str | None = None):
+        """onnx: run an exported model file (e.g. the browser's fp32 or int8 model) instead of the PyTorch one."""
         self.device = get_device(device)
         ck = resolve_path(cfg["paths"]["checkpoints"])
         self.model, meta = load_inference_checkpoint(ck / f"{checkpoint}.pth", self.device)
+        self.session = None
+        if onnx:
+            import onnxruntime as ort
+            self.session = ort.InferenceSession(str(resolve_path(onnx)), providers=["CPUExecutionProvider"])
         self.size = int(meta["preprocess"]["input_size"])
         self.box_scale = float(meta["preprocess"]["box_scale"])
         self.offset = np.asarray(load_json(ck / "mediapipe_calibration.json")["offset_68"], np.float32)
@@ -73,11 +80,14 @@ class FullSwapPredictor:
     @torch.no_grad()
     def predict_box(self, image: np.ndarray, box) -> tuple[np.ndarray, np.ndarray]:
         m = crop_matrix(box, self.size)
-        x = to_tensor(warp(image, m, self.size)).unsqueeze(0).to(self.device)
-        p98, mesh = self.model.forward_all(x)
+        x = to_tensor(warp(image, m, self.size)).unsqueeze(0)
+        if self.session is not None:
+            p98, mesh = self.session.run(None, {"image": x.numpy()})
+        else:
+            p98, mesh = (o.cpu().numpy() for o in self.model.forward_all(x.to(self.device)))
         inv = invert_affine(m)
-        pts = apply_affine(p98[0].cpu().numpy() * self.size, inv)
-        mm = mesh[0].cpu().numpy() * self.size
+        pts = apply_affine(p98[0] * self.size, inv)
+        mm = mesh[0] * self.size
         out = np.empty_like(mm)
         out[:, :2] = apply_affine(mm[:, :2], inv)
         out[:, 2] = mm[:, 2] * box[2] / self.size
@@ -100,10 +110,11 @@ class FullSwapPredictor:
                 "pose": self.pose.matrix(corrected, w, h), "box": box}
 
 
-def evaluate(cfg: dict[str, Any], device: str = "auto", limit: int | None = None) -> dict[str, Any]:
+def evaluate(cfg: dict[str, Any], device: str = "auto", limit: int | None = None,
+             onnx: str | None = None, checkpoint: str = "fullmesh") -> dict[str, Any]:
     test, t = load_split(cfg, "test"), load_targets(cfg, "test")
     cache = resolve_path(cfg["paths"]["cache_dir"])
-    pred = FullSwapPredictor(cfg, device=device)
+    pred = FullSwapPredictor(cfg, checkpoint, device=device, onnx=onnx)
     idx = np.flatnonzero(t["found"])[:limit]
     rows: dict[str, list] = {k: [] for k in ("p98", "mesh_raw", "mesh", "gt98", "mp", "pose_err", "ms", "box_found")}
     for i in idx:
@@ -152,9 +163,12 @@ def evaluate(cfg: dict[str, Any], device: str = "auto", limit: int | None = None
         "iris_distance_to_mediapipe": float(iris.mean()), "depth_correlation_with_mediapipe": z_corr,
         "pose_rotation_error_deg": {"median": float(np.median(rows["pose_err"])),
                                     "p90": float(np.percentile(rows["pose_err"], 90))},
-        "ms_per_face_python": float(np.median(rows["ms"])), "device": str(pred.device),
+        "ms_per_face_python": float(np.median(rows["ms"])),
+        "model": onnx or f"checkpoints/{checkpoint}.pth", "device": "onnxruntime-cpu" if onnx else str(pred.device),
     }
-    save_json(report, resolve_path(cfg["paths"]["results"]) / "full_swap_eval.json")
+    name = (f"full_swap_eval_{Path(onnx).stem}.json" if onnx else
+            "full_swap_eval.json" if checkpoint == "fullmesh" else f"full_swap_eval_{checkpoint}.json")
+    save_json(report, resolve_path(cfg["paths"]["results"]) / name)
     return report
 
 
@@ -163,8 +177,10 @@ def main() -> None:
     parser.add_argument("--config", default=None)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
+    parser.add_argument("--onnx", default=None, help="evaluate an exported ONNX model instead of the checkpoint")
+    parser.add_argument("--checkpoint", default="fullmesh", help="fullmesh or fullmesh_fast")
     args = parser.parse_args()
-    r = evaluate(load_config(args.config), args.device, args.limit)
+    r = evaluate(load_config(args.config), args.device, args.limit, args.onnx, args.checkpoint)
     for k, v in r.items():
         if k != "protocol":
             log.info("%s: %s", k, v)

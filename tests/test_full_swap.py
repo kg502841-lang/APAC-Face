@@ -40,3 +40,12 @@ def test_offset_round_trip_and_mesh_correction_hits_targets():
     assert np.allclose(out[list(MEDIAPIPE_TO_68), :2], remove_offset(p68, offset), atol=1e-4)
     assert np.array_equal(out[:, 2], mesh[:, 2])          # depth untouched
     assert len(WFLW_TO_68) == len(MEDIAPIPE_TO_68) == 68
+
+
+def test_fast_mesh_head_runs_at_half_resolution_with_same_outputs():
+    m = build_model({"head": "heatmap_mesh", "decoder_dim": 32, "weights": None, "mesh_stride": 2},
+                    pretrained=False).eval()
+    with torch.no_grad():
+        p98, mesh = m.forward_all(torch.randn(1, 3, 224, 224))
+    assert m.mesh_stride == 2 and p98.shape == (1, 98, 2) and mesh.shape == (1, MESH_POINTS, 3)
+    assert 0 <= float(mesh[..., :2].min()) and float(mesh[..., :2].max()) <= 1

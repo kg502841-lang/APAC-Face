@@ -1,0 +1,35 @@
+{
+  "faces": 2267,
+  "face_found": 1.0,
+  "protocol": "WFLW test crops where MediaPipe found the face; our face box from MediaPipe's face detector; 68 shared points scored against hand labels in the annotation convention (MediaPipe's labelling-style offset, learned on training faces, applied to every mesh).",
+  "points98_nme": 0.05101781671283611,
+  "nme68": {
+    "mediapipe": 0.07275196231923034,
+    "ours_mesh_raw": 0.06934450098685557,
+    "ours_mesh_corrected": 0.04853079012139645
+  },
+  "nme68_inner": {
+    "mediapipe": 0.054622290621046905,
+    "ours_mesh_corrected": 0.040251327791622916
+  },
+  "corrected_vs_mediapipe": {
+    "mean_diff": 0.024221172197833887,
+    "ci_low": 0.021511027550423976,
+    "ci_high": 0.027201695096078674,
+    "p_value": 0.0,
+    "n": 2267
+  },
+  "mesh_distance_to_mediapipe": {
+    "raw": 0.04274863004684448,
+    "corrected": 0.04862678050994873
+  },
+  "iris_distance_to_mediapipe": 0.04789906367659569,
+  "depth_correlation_with_mediapipe": 0.9944051824938273,
+  "pose_rotation_error_deg": {
+    "median": 3.361097238437071,
+    "p90": 7.179186131121237
+  },
+  "ms_per_face_python": 13.310100002854597,
+  "model": "checkpoints/fullmesh_fast.pth",
+  "device": "cuda"
+}

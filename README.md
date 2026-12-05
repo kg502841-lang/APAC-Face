@@ -204,8 +204,8 @@ evaluate anything.
 
 ### Full swap: a drop-in replacement for MediaPipe Face Landmarker
 
-For products built on MediaPipe's full output (478-point mesh, depth, iris, head pose), `fullmesh` produces all of
-it without running MediaPipe's landmark model. The browser module `web/js/apac-face-landmarker.js` has
+For products built on MediaPipe's full output (478-point mesh, depth, iris, head pose), `fullmesh_fast` (deployed in the
+browser) produces all of it without running MediaPipe's landmark model. The browser module `web/js/apac-face-landmarker.js` has
 MediaPipe's interface (`createFromOptions`, `detect`, `detectForVideo`) and result shape (`faceLandmarks`,
 `facialTransformationMatrixes`), so existing code keeps its landmark indices and mesh constants.
 
@@ -219,24 +219,49 @@ MediaPipe's interface (`createFromOptions`, `detect`, `detectForVideo`) and resu
 | Head pose matrix | computed from the mesh (3D alignment to a reference face), calibrated on training faces | agrees with MediaPipe to 3.4° median |
 | Face location | MediaPipe's small face detector (BlazeFace, inside `face_landmarker.task`) | unchanged component |
 
-Training (`python -m src.mesh_targets`, then `python -m src.train_mesh --epochs 30`) starts from `pseudo.pth` and
-keeps its 98-point accuracy (WFLW validation, MediaPipe-located crops: 4.63% → 4.65%). Test, 2,267 WFLW faces
-(`python -m src.full_swap`, `results/full_swap_eval.json`):
+Training: `python -m src.mesh_targets`, then `python -m src.train_mesh --epochs 30` (`fullmesh`, from `pseudo.pth`;
+98-point validation NME 4.63% → 4.65%), then `python -m src.train_mesh --experiment fullmesh_fast --init fullmesh
+--epochs 12`. `fullmesh_fast` runs the mesh head on a 2x2-averaged feature map (28x28 heatmaps; the 98-point head
+stays at 56x56): about 25% less network time, same accuracy. Test, 2,267 WFLW faces
+(`python -m src.full_swap --checkpoint fullmesh_fast`, `results/full_swap_eval_fullmesh_fast.json`;
+`fullmesh` in `results/full_swap_eval.json`):
 
-| WFLW test | MediaPipe | Full swap |
-|---|---|---|
-| 68 shared points, NME (MediaPipe's style offset applied to both) | 7.28% | **4.87%** (−33%, 95% CI of the drop 2.1–2.7 points) |
-| Inner face only | 5.46% | **4.04%** |
-| Whole mesh: distance to MediaPipe's mesh | – | 4.9% of eye distance (4.4% before correction) |
-| Depth: correlation with MediaPipe's | – | 0.994 |
-| Head pose: rotation difference from MediaPipe's matrix | – | 3.4° median, 7.2° at the 90th percentile |
-| Face found | – | 100% of the faces MediaPipe found |
+| WFLW test | MediaPipe | `fullmesh` | `fullmesh_fast` (deployed) |
+|---|---|---|---|
+| 68 shared points, NME (MediaPipe's style offset applied to both) | 7.28% | 4.87% | **4.85%** (−33%, 95% CI of the drop 2.2–2.7 points) |
+| Inner face only | 5.46% | 4.04% | **4.03%** |
+| Whole mesh: distance to MediaPipe's mesh | – | 4.9% | 4.9% of eye distance (4.3% before correction) |
+| Iris: distance to MediaPipe's | – | 4.8% | 4.8% |
+| Depth: correlation with MediaPipe's | – | 0.994 | 0.994 |
+| Head pose: rotation difference from MediaPipe's matrix | – | 3.4° | 3.4° median, 7.2° at the 90th percentile |
+| Face found | – | 100% | 100% of the faces MediaPipe found |
 
-In the browser (`web/fullswap.html`, both called through the same API on the 70-face WFLW gallery): 68-point
-error 4.73% vs MediaPipe's 9.66%, better on 56 of 58 faces; the pose matrix uses MediaPipe's element order; it
-matches the Python pipeline to about 0.5 px. **Speed: 47 ms per photo vs MediaPipe's 19 ms** (laptop CPU,
-4 threads); not yet optimised for phones. `detect` / `detectForVideo` return a Promise, so call sites add `await`.
-The training data licences (research-only) apply to this model as to the others.
+An 8-bit (int8) version for CPUs was tried and rejected: 68-point error 6.79%, pose 7.7°
+(`python -m src.quantize_fullmesh`, `results/full_swap_eval_apac_face_mesh_int8.json`).
+
+In the browser (`web/fullswap.html`, both called through the same API on the 70-face WFLW gallery, 58 faces both
+found): on the 57 where both track the labelled face, 68-point error **4.74% vs MediaPipe's 7.33%**, better on 54;
+whole-mesh distance 4.8%, as in Python. On the 58th photo MediaPipe tracks a background face (143% error; all 58:
+9.66%). The pose matrix uses MediaPipe's element order.
+
+**Speed** (laptop, NVIDIA GPU; median per call, one face):
+
+| | APAC-Face, WebGPU | APAC-Face, CPU (WASM, 4 threads) | MediaPipe |
+|---|---|---|---|
+| Photo (`detect`) | 25 ms | 40 ms | 16 ms |
+| Video frame (`detectForVideo`) | **11.5 ms** | 34 ms | 11.7 ms |
+
+The module uses WebGPU when the browser has it (with ONNX Runtime Web's `ort.webgpu.min.js`; same output as the
+CPU path to 0.001 px) and falls back to the CPU otherwise. In video the face detector runs every 15 frames and each
+face is tracked in between. Not yet measured on phones.
+
+**Several faces:** `numFaces` as in MediaPipe (default 1); faces are returned largest first (the photo's subject,
+also the one kept when `numFaces` is 1; MediaPipe orders by detector score). In video each face keeps its index
+between frames (checked: 3 faces, 40 moving frames). A face that leaves the picture is dropped at the next
+detector run (up to 15 frames later).
+
+`detect` / `detectForVideo` return a Promise, so call sites add `await`. The training data licences
+(research-only) apply to this model as to the others.
 
 ### Video benchmark: tracking stability, lag and failures
 
@@ -532,6 +557,7 @@ APAC-Face/
 │   ├── head_pose.py         MediaPipe-style transformation matrix from the mesh
 │   ├── face_box.py          face detector box -> crop calibration
 │   ├── export_fullmesh.py   ONNX export for web/js/apac-face-landmarker.js
+│   ├── quantize_fullmesh.py int8 export (tried; rejected on accuracy)
 │   ├── pseudo_labels.py     machine labels for unannotated APAC photos (self-training)
 │   ├── scut_eval.py         Asian vs Caucasian accuracy on SCUT-FBP5500 (manual landmarks)
 │   ├── serve_web.py         web server: cross-origin isolation + label storage for the labelling tool

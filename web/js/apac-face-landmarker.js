@@ -6,12 +6,22 @@
  *   const landmarker = await ApacFaceLandmarker.createFromOptions(vision, fileset, {
  *     modelMetaPath: "./models/apac_face_mesh.json",   // written by python -m src.export_fullmesh
  *     detectorPath: "./models/face_detector.tflite",    // MediaPipe's own face detector (Apache-2.0)
- *     runningMode: "IMAGE" | "VIDEO" });
+ *     runningMode: "IMAGE" | "VIDEO", numFaces: 1 });
  *   const r = await landmarker.detect(image);                 // MediaPipe: landmarker.detect(image)
  *   const r = await landmarker.detectForVideo(video, nowMs);  // MediaPipe: landmarker.detectForVideo(video, nowMs)
- *   r.faceLandmarks[0]               -> 478 {x, y, z}, normalised like MediaPipe (x, y in 0..1, z in image widths)
- *   r.facialTransformationMatrixes[0] -> {rows: 4, columns: 4, data: [16]} (head pose)
+ *   r.faceLandmarks[i]               -> 478 {x, y, z} for face i, normalised like MediaPipe (z in image widths)
+ *   r.facialTransformationMatrixes[i] -> {rows: 4, columns: 4, data: [16]} (head pose of face i)
  *   r.faceBlendshapes                -> [] (not provided)
+ *   r.apacPoints98[i]                -> the 98 human-trained points of face i, in pixels (extra)
+ *
+ * Several faces: up to numFaces (default 1, as in MediaPipe), largest face first. In VIDEO mode each
+ * face is tracked from its previous points and keeps its index between frames; the detector runs again every
+ * redetectEvery frames (and on every frame while no face is tracked).
+ *
+ * Speed: the network runs on the GPU through WebGPU when the browser has it (needs ONNX Runtime Web's WebGPU
+ * build, ort.webgpu.min.js), otherwise on the CPU (WASM) with the smaller 8-bit model when the export provides
+ * one (meta.model_file_int8). Force a choice with options.backend = "webgpu" | "wasm". `landmarker.backend`
+ * says which one is in use.
  *
  * The one difference: detect / detectForVideo return a Promise (ONNX Runtime Web runs asynchronously), so the
  * call sites add `await`. The mesh uses MediaPipe's topology, so FaceLandmarker.FACE_LANDMARKS_* constants and
@@ -104,9 +114,26 @@ export class ApacFaceLandmarker {
     const base = metaUrl.slice(0, metaUrl.lastIndexOf("/") + 1);
     ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${APAC_ORT_VERSION}/dist/`;
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-    this.session = await ort.InferenceSession.create(base + this.meta.model_file,
-      { executionProviders: options.executionProviders || ["wasm"], graphOptimizationLevel: "all" });
+    this.session = null;
+    const wantGpu = options.backend ? options.backend === "webgpu" : !!(self.navigator && navigator.gpu);
+    if (wantGpu) {
+      try {
+        if (!(await navigator.gpu.requestAdapter())) throw new Error("no WebGPU adapter");
+        this.session = await ort.InferenceSession.create(base + this.meta.model_file,
+          { executionProviders: ["webgpu"], graphOptimizationLevel: "all" });
+        this.backend = "webgpu";
+      } catch (e) {
+        if (options.backend === "webgpu") throw e;            // asked for explicitly: do not hide the failure
+      }
+    }
+    if (!this.session) {
+      const file = options.useInt8 === false ? this.meta.model_file : (this.meta.model_file_int8 || this.meta.model_file);
+      this.session = await ort.InferenceSession.create(base + file,
+        { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+      this.backend = file === this.meta.model_file ? "wasm" : "wasm-int8";
+    }
     this.runningMode = options.runningMode || "IMAGE";
+    this.numFaces = Math.max(1, options.numFaces || 1);
     this.detector = null;
     for (const delegate of ["GPU", "CPU"]) {
       try {
@@ -123,11 +150,13 @@ export class ApacFaceLandmarker {
     this.canvas.width = this.canvas.height = S;
     this.ctx = this.canvas.getContext("2d", { willReadFrequently: true });
     this.redetectEvery = options.redetectEvery || this.meta.redetect_every || 15;
-    this.track = null;
+    this.tracks = [];
+    this.framesSinceDetect = 0;
   }
 
   async setOptions(options = {}) {
-    if (options.runningMode) { this.runningMode = options.runningMode; this.track = null; }
+    if (options.runningMode) { this.runningMode = options.runningMode; this.tracks = []; }
+    if (options.numFaces) { this.numFaces = Math.max(1, options.numFaces); this.tracks = []; }
   }
 
   close() {
@@ -136,7 +165,7 @@ export class ApacFaceLandmarker {
   }
 
   async detect(image) {
-    this.track = null;
+    this.tracks = [];
     return this._run(image, false);
   }
 
@@ -148,14 +177,44 @@ export class ApacFaceLandmarker {
     return [el.videoWidth || el.naturalWidth || el.width, el.videoHeight || el.naturalHeight || el.height];
   }
 
-  _detectBox(input) {
+  /** Crop boxes of the detected faces, largest first (the photo's subject; also the face kept when
+   *  numFaces is 1), at most numFaces. */
+  _detectBoxes(input) {
     const res = this.detector.detect(input);
-    if (!res.detections || !res.detections.length) return null;
-    const b = res.detections.reduce((a, d) => (d.boundingBox.width * d.boundingBox.height >
-      a.boundingBox.width * a.boundingBox.height ? d : a)).boundingBox;
-    const c = this.meta.face_box_calibration, size = Math.max(b.width, b.height);
-    return { cx: b.originX + b.width / 2 + c.dx * size, cy: b.originY + b.height / 2 + c.dy * size,
-             side: c.side_ratio * size };
+    const area = (d) => d.boundingBox.width * d.boundingBox.height;
+    const dets = (res.detections || []).slice().sort((a, b) => area(b) - area(a));
+    const c = this.meta.face_box_calibration;
+    return dets.slice(0, this.numFaces).map(({ boundingBox: b }) => {
+      const size = Math.max(b.width, b.height);
+      return { cx: b.originX + b.width / 2 + c.dx * size, cy: b.originY + b.height / 2 + c.dy * size,
+               side: c.side_ratio * size };
+    });
+  }
+
+  /** Video: keep each tracked face's index; new detections take the nearest track (by box centre). */
+  _matchTracks(boxes) {
+    const used = new Set(), out = [];
+    for (const tr of this.tracks) {
+      const tb = this._boxFrom(tr.pts);
+      let best = -1, bestD = Infinity;
+      boxes.forEach((b, i) => {
+        const d = Math.hypot(b.cx - tb.cx, b.cy - tb.cy);
+        if (!used.has(i) && d < 0.5 * Math.max(b.side, tb.side) && d < bestD) { best = i; bestD = d; }
+      });
+      if (best >= 0) { used.add(best); out.push(boxes[best]); }
+    }
+    boxes.forEach((b, i) => { if (!used.has(i)) out.push(b); });
+    return out.slice(0, this.numFaces);
+  }
+
+  /** Video: drop a tracked face that has drifted onto another one (boxes mostly overlapping). */
+  _dedupe(boxes) {
+    const keep = [];
+    for (const b of boxes) {
+      const clash = keep.some((k) => Math.hypot(b.cx - k.cx, b.cy - k.cy) < 0.3 * Math.min(b.side, k.side));
+      if (!clash) keep.push(b);
+    }
+    return keep;
   }
 
   _boxFrom(pts) {
@@ -242,24 +301,29 @@ export class ApacFaceLandmarker {
 
   async _run(input, isVideo) {
     const [w, h] = this._size(input);
-    let box = null;
-    if (isVideo && this.track && this.track.frames < this.redetectEvery) {
-      box = this._boxFrom(this.track.pts);
-      this.track.frames += 1;
+    let boxes;
+    if (isVideo && this.tracks.length && this.framesSinceDetect < this.redetectEvery) {
+      boxes = this._dedupe(this.tracks.map((tr) => this._boxFrom(tr.pts)));
+      this.framesSinceDetect += 1;
     } else {
-      box = this._detectBox(input);
-      if (!box) { this.track = null; return { faceLandmarks: [], faceBlendshapes: [], facialTransformationMatrixes: [] }; }
-      if (isVideo) this.track = { pts: null, frames: 1 };
+      boxes = this._detectBoxes(input);
+      if (isVideo) { boxes = this._matchTracks(boxes); this.framesSinceDetect = 1; }
     }
-    let { pts, verts } = await this._predict(input, box);
-    if (!isVideo && this.meta.image_refine_passes) {           // photos: re-crop around the prediction once
-      for (let i = 0; i < this.meta.image_refine_passes; i++) ({ pts, verts } = await this._predict(input, this._boxFrom(pts)));
+    const result = { faceLandmarks: [], faceBlendshapes: [], facialTransformationMatrixes: [], apacPoints98: [] };
+    const tracks = [];
+    for (const box of boxes) {
+      let { pts, verts } = await this._predict(input, box);
+      if (!isVideo && this.meta.image_refine_passes) {         // photos: re-crop around the prediction
+        for (let i = 0; i < this.meta.image_refine_passes; i++) ({ pts, verts } = await this._predict(input, this._boxFrom(pts)));
+      }
+      tracks.push({ pts });
+      verts = this._correct(verts, pts);
+      result.faceLandmarks.push(verts.map(([x, y, z]) => ({ x: (x + 0.5) / w, y: (y + 0.5) / h, z: z / w })));
+      result.facialTransformationMatrixes.push(this._pose(verts, w, h));
+      result.apacPoints98.push(pts);
     }
-    if (isVideo) this.track.pts = pts;
-    verts = this._correct(verts, pts);
-    const landmarks = verts.map(([x, y, z]) => ({ x: (x + 0.5) / w, y: (y + 0.5) / h, z: z / w }));
-    return { faceLandmarks: [landmarks], faceBlendshapes: [], facialTransformationMatrixes: [this._pose(verts, w, h)],
-             apacPoints98: pts };
+    this.tracks = isVideo ? tracks : [];
+    return result;
   }
 }
 

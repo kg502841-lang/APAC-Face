@@ -1,0 +1,15 @@
+2026-12-05 12:30:35 | INFO    | train_mesh | initialised from fullmesh.pth (new: nothing) | 6785 train + 8650 APAC faces | batch 32
+2026-12-05 12:30:52 | INFO    | train_mesh | start: val 98-pt NME 0.0464 (MediaPipe-located crops), mesh distance to MediaPipe 0.0318
+2026-12-05 12:32:38 | INFO    | train_mesh | epoch  1/12  loss 98 0.00696 mesh 0.00659 z 0.01136  val 98-pt NME 0.0471  mesh->MP 0.0313 * 106s
+2026-12-05 12:33:02 | INFO    | train_mesh | epoch  2/12  loss 98 0.00784 mesh 0.00655 z 0.01089  val 98-pt NME 0.0471  mesh->MP 0.0309 * 24s
+2026-12-05 12:33:25 | INFO    | train_mesh | epoch  3/12  loss 98 0.00736 mesh 0.00652 z 0.01030  val 98-pt NME 0.0468  mesh->MP 0.0305 * 23s
+2026-12-05 12:33:49 | INFO    | train_mesh | epoch  4/12  loss 98 0.00734 mesh 0.00616 z 0.01018  val 98-pt NME 0.0467  mesh->MP 0.0308  23s
+2026-12-05 12:34:12 | INFO    | train_mesh | epoch  5/12  loss 98 0.00729 mesh 0.00618 z 0.00975  val 98-pt NME 0.0465  mesh->MP 0.0300 * 24s
+2026-12-05 12:34:36 | INFO    | train_mesh | epoch  6/12  loss 98 0.00697 mesh 0.00598 z 0.00960  val 98-pt NME 0.0468  mesh->MP 0.0301  24s
+2026-12-05 12:35:00 | INFO    | train_mesh | epoch  7/12  loss 98 0.00707 mesh 0.00622 z 0.00918  val 98-pt NME 0.0466  mesh->MP 0.0295 * 24s
+2026-12-05 12:35:24 | INFO    | train_mesh | epoch  8/12  loss 98 0.00668 mesh 0.00565 z 0.00859  val 98-pt NME 0.0465  mesh->MP 0.0297  24s
+2026-12-05 12:35:48 | INFO    | train_mesh | epoch  9/12  loss 98 0.00698 mesh 0.00601 z 0.00882  val 98-pt NME 0.0463  mesh->MP 0.0294 * 24s
+2026-12-05 12:36:13 | INFO    | train_mesh | epoch 10/12  loss 98 0.00734 mesh 0.00580 z 0.00824  val 98-pt NME 0.0464  mesh->MP 0.0292 * 24s
+2026-12-05 12:36:37 | INFO    | train_mesh | epoch 11/12  loss 98 0.00669 mesh 0.00566 z 0.00790  val 98-pt NME 0.0462  mesh->MP 0.0291 * 24s
+2026-12-05 12:37:01 | INFO    | train_mesh | epoch 12/12  loss 98 0.00757 mesh 0.00565 z 0.00789  val 98-pt NME 0.0463  mesh->MP 0.0290 * 24s
+2026-12-05 12:37:03 | INFO    | train_mesh | Done -> D:\Projects\New Industrial\checkpoints\fullmesh_fast.pth

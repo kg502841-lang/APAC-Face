@@ -1,6 +1,6 @@
 {
   "model_file": "apac_face_mesh.onnx",
-  "experiment": "fullmesh",
+  "experiment": "fullmesh_fast",
   "input_name": "image",
   "output_points": "points98",
   "output_mesh": "mesh",
@@ -2893,5 +2893,5 @@
     ],
     "layout": "column-major"
   },
-  "max_abs_diff_torch_onnx": 5.364418029785156e-07
+  "max_abs_diff_torch_onnx": 1.1026859283447266e-06
 }

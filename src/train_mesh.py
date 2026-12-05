@@ -145,7 +145,8 @@ def validate(model, loader, device, amp) -> tuple[float, float]:
     return nme98, mesh
 
 
-def train(cfg: dict[str, Any], init: str, epochs: int, device_pref: str, smoke: bool) -> dict[str, Any]:
+def train(cfg: dict[str, Any], init: str, epochs: int, device_pref: str, smoke: bool,
+          experiment: str = EXPERIMENT) -> dict[str, Any]:
     set_seed(int(cfg["seed"]))
     device = get_device(device_pref)
     amp = device.type == "cuda"
@@ -175,12 +176,12 @@ def train(cfg: dict[str, Any], init: str, epochs: int, device_pref: str, smoke: 
                         num_workers=workers, persistent_workers=workers > 0, pin_memory=amp)
     val_loader = DataLoader(val, batch_size=bs * 2, num_workers=0, pin_memory=amp)
 
-    model = build_model(model_config(cfg, EXPERIMENT)).to(device)
+    model = build_model(model_config(cfg, experiment)).to(device)
     base, _ = load_inference_checkpoint(resolve_path(cfg["paths"]["checkpoints"]) / f"{init}.pth", device)
     missing, unexpected = model.load_state_dict(base.state_dict(), strict=False)
     assert not unexpected and all(k.startswith("mesh_head") for k in missing), (missing, unexpected)
-    log.info("initialised from %s.pth (new: mesh head) | %d train + %d APAC faces | batch %d", init,
-             len(wflw), len(apac), bs)
+    log.info("initialised from %s.pth (new: %s) | %d train + %d APAC faces | batch %d", init,
+             "mesh head" if missing else "nothing", len(wflw), len(apac), bs)
 
     opt = torch.optim.AdamW(model.parameter_groups(5e-5, 10.0), weight_decay=float(cfg["train"]["weight_decay"]))
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
@@ -189,7 +190,7 @@ def train(cfg: dict[str, Any], init: str, epochs: int, device_pref: str, smoke: 
     nme0, mesh0 = validate(model, val_loader, device, amp)
     log.info("start: val 98-pt NME %.4f (MediaPipe-located crops), mesh distance to MediaPipe %.4f", nme0, mesh0)
     best, hist = math.inf, []
-    out_path = resolve_path(cfg["paths"]["checkpoints"]) / (f"{EXPERIMENT}_smoke.pth" if smoke else f"{EXPERIMENT}.pth")
+    out_path = resolve_path(cfg["paths"]["checkpoints"]) / (f"{experiment}_smoke.pth" if smoke else f"{experiment}.pth")
     for ep in range(1, epochs + 1):
         model.train()
         t0, tot = time.time(), np.zeros(3)
@@ -213,13 +214,13 @@ def train(cfg: dict[str, Any], init: str, epochs: int, device_pref: str, smoke: 
         flag = score < best
         if flag:
             best = score
-            save_inference_checkpoint(out_path, model, cfg, EXPERIMENT,
+            save_inference_checkpoint(out_path, model, cfg, experiment,
                                       extra={"epoch": ep, "val_nme": nme, "val_mesh_to_mediapipe": mesh,
                                              "init": init, "mesh_flip": flip.tolist()})
         log.info("epoch %2d/%d  loss 98 %.5f mesh %.5f z %.5f  val 98-pt NME %.4f  mesh->MP %.4f %s %.0fs", ep,
                  epochs, *(tot / max(len(loader), 1)), nme, mesh, "*" if flag else "", time.time() - t0)
     save_json({"init": init, "start": {"val_nme98": nme0, "val_mesh_to_mediapipe": mesh0}, "epochs": hist},
-              resolve_path(cfg["paths"]["results"]) / f"history_{EXPERIMENT}{'_smoke' if smoke else ''}.json")
+              resolve_path(cfg["paths"]["results"]) / f"history_{experiment}{'_smoke' if smoke else ''}.json")
     return {"best": best, "path": str(out_path)}
 
 
@@ -230,14 +231,16 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--experiment", default=EXPERIMENT, help="fullmesh, or fullmesh_fast (init from fullmesh)")
     args = parser.parse_args()
     cfg = load_config(args.config)
-    log_path = resolve_path(cfg["paths"]["results"]) / "logs" / f"train_{EXPERIMENT}{'_smoke' if args.smoke else ''}.log"
+    log_path = (resolve_path(cfg["paths"]["results"]) / "logs" /
+                f"train_{args.experiment}{'_smoke' if args.smoke else ''}.log")
     handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
     handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt="%Y-%m-%d %H:%M:%S"))
     log.addHandler(handler)
     r = train(cfg, args.init or cfg["inference"]["default_model"], 2 if args.smoke else args.epochs, args.device,
-              args.smoke)
+              args.smoke, args.experiment)
     log.info("Done -> %s", r["path"])
 
 

@@ -132,12 +132,16 @@ class MeshLandmarkModel(HeatmapLandmarkRegressor):
     point, a heatmap (soft-argmax gives x, y) and a depth map read out under that heatmap (gives z). Its
     targets are distilled from MediaPipe (no hand-labelled 478-point data exists), so the mesh matches
     MediaPipe's topology and is not claimed to be more accurate than MediaPipe.
+
+    mesh_stride 2 runs the mesh head on a 2x2-averaged feature map (28x28 heatmaps instead of 56x56): about a
+    quarter of the mesh head's work, for faster inference. The 98-point head always stays at full resolution.
     """
 
     def __init__(self, num_landmarks: int = NUM_LANDMARKS, decoder_dim: int = 96,
-                 weights: str | None = "IMAGENET1K_V2", mesh_points: int = MESH_POINTS):
+                 weights: str | None = "IMAGENET1K_V2", mesh_points: int = MESH_POINTS, mesh_stride: int = 1):
         super().__init__(num_landmarks, decoder_dim, weights)
         self.mesh_points = mesh_points
+        self.mesh_stride = mesh_stride
         self.mesh_head = nn.Sequential(_conv_bn(decoder_dim, decoder_dim), nn.Conv2d(decoder_dim, 2 * mesh_points, 1))
 
     def _soft_argmax(self, logits: torch.Tensor, size: int) -> tuple[torch.Tensor, torch.Tensor]:
@@ -153,6 +157,8 @@ class MeshLandmarkModel(HeatmapLandmarkRegressor):
         feats = self.features_map(x)
         size = x.shape[-1]
         pts98, _ = self._soft_argmax(self.head(feats).float(), size)
+        if self.mesh_stride > 1:
+            feats = nn.functional.avg_pool2d(feats, self.mesh_stride)
         out = self.mesh_head(feats).float()
         xy, prob = self._soft_argmax(out[:, :self.mesh_points], size)
         z = (prob * out[:, self.mesh_points:]).sum(dim=(2, 3))
@@ -186,7 +192,8 @@ def build_model(model_cfg: dict[str, Any], pretrained: bool = True) -> nn.Module
     if model_cfg.get("head", "regression") == "heatmap":
         return HeatmapLandmarkRegressor(NUM_LANDMARKS, int(model_cfg.get("decoder_dim", 96)), weights)
     if model_cfg.get("head") == "heatmap_mesh":
-        return MeshLandmarkModel(NUM_LANDMARKS, int(model_cfg.get("decoder_dim", 96)), weights)
+        return MeshLandmarkModel(NUM_LANDMARKS, int(model_cfg.get("decoder_dim", 96)), weights,
+                                 mesh_stride=int(model_cfg.get("mesh_stride", 1)))
     return LandmarkRegressor(
         num_landmarks=NUM_LANDMARKS,
         hidden_dim=int(model_cfg.get("hidden_dim", 512)),

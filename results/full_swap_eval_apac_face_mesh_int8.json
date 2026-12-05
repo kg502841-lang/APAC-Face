@@ -1,0 +1,35 @@
+{
+  "faces": 2267,
+  "face_found": 1.0,
+  "protocol": "WFLW test crops where MediaPipe found the face; our face box from MediaPipe's face detector; 68 shared points scored against hand labels in the annotation convention (MediaPipe's labelling-style offset, learned on training faces, applied to every mesh).",
+  "points98_nme": 0.0711385220531993,
+  "nme68": {
+    "mediapipe": 0.07275196231923034,
+    "ours_mesh_raw": 0.1058498024218629,
+    "ours_mesh_corrected": 0.06790326362336202
+  },
+  "nme68_inner": {
+    "mediapipe": 0.054622290621046905,
+    "ours_mesh_corrected": 0.055679375952199114
+  },
+  "corrected_vs_mediapipe": {
+    "mean_diff": 0.004848698695868331,
+    "ci_low": 0.0021879544977949994,
+    "ci_high": 0.007666213761585158,
+    "p_value": 0.0,
+    "n": 2267
+  },
+  "mesh_distance_to_mediapipe": {
+    "raw": 0.0816429927945137,
+    "corrected": 0.06939610093832016
+  },
+  "iris_distance_to_mediapipe": 0.059735722839832306,
+  "depth_correlation_with_mediapipe": 0.9460939089375349,
+  "pose_rotation_error_deg": {
+    "median": 7.684036418727613,
+    "p90": 12.893539974754214
+  },
+  "ms_per_face_python": 12.708299997029826,
+  "model": "web/models/apac_face_mesh_int8.onnx",
+  "device": "onnxruntime-cpu"
+}
