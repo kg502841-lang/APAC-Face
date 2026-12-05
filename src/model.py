@@ -121,6 +121,49 @@ class HeatmapLandmarkRegressor(nn.Module):
         return [{"params": self.stages.parameters(), "lr": lr}, {"params": new, "lr": lr * head_lr_mult}]
 
 
+MESH_POINTS = 478   # MediaPipe Face Landmarker topology: 468 face points + 10 iris points
+
+
+class MeshLandmarkModel(HeatmapLandmarkRegressor):
+    """The heatmap model plus a second head that outputs MediaPipe's 478-point mesh with depth.
+
+    The 98-point head is unchanged and stays trained on human labels; `forward` still returns those 98 points,
+    so every 98-point tool (evaluation, the app, the API) works as before. The mesh head predicts, per mesh
+    point, a heatmap (soft-argmax gives x, y) and a depth map read out under that heatmap (gives z). Its
+    targets are distilled from MediaPipe (no hand-labelled 478-point data exists), so the mesh matches
+    MediaPipe's topology and is not claimed to be more accurate than MediaPipe.
+    """
+
+    def __init__(self, num_landmarks: int = NUM_LANDMARKS, decoder_dim: int = 96,
+                 weights: str | None = "IMAGENET1K_V2", mesh_points: int = MESH_POINTS):
+        super().__init__(num_landmarks, decoder_dim, weights)
+        self.mesh_points = mesh_points
+        self.mesh_head = nn.Sequential(_conv_bn(decoder_dim, decoder_dim), nn.Conv2d(decoder_dim, 2 * mesh_points, 1))
+
+    def _soft_argmax(self, logits: torch.Tensor, size: int) -> tuple[torch.Tensor, torch.Tensor]:
+        n, k, h, w = logits.shape
+        prob = torch.softmax(logits.reshape(n, k, h * w), dim=-1).reshape(n, k, h, w)
+        gx = ((torch.arange(w, device=logits.device, dtype=torch.float32) + 0.5) * (size / w) - 0.5) / size
+        gy = ((torch.arange(h, device=logits.device, dtype=torch.float32) + 0.5) * (size / h) - 0.5) / size
+        coords = torch.stack([(prob.sum(2) * gx).sum(-1), (prob.sum(3) * gy).sum(-1)], dim=-1)
+        return coords, prob
+
+    def forward_all(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """(98-point coords (N, 98, 2), mesh (N, 478, 3)); x, y in [0, 1] of the input, z in input widths."""
+        feats = self.features_map(x)
+        size = x.shape[-1]
+        pts98, _ = self._soft_argmax(self.head(feats).float(), size)
+        out = self.mesh_head(feats).float()
+        xy, prob = self._soft_argmax(out[:, :self.mesh_points], size)
+        z = (prob * out[:, self.mesh_points:]).sum(dim=(2, 3))
+        return pts98, torch.cat([xy, z.unsqueeze(-1)], dim=-1)
+
+    def parameter_groups(self, lr: float, head_lr_mult: float) -> list[dict[str, Any]]:
+        groups = super().parameter_groups(lr, head_lr_mult)
+        groups[1]["params"] = list(groups[1]["params"]) + list(self.mesh_head.parameters())
+        return groups
+
+
 def _resolve_weights(name: str | None) -> MobileNet_V2_Weights | None:
     if not name:
         return None
@@ -142,6 +185,8 @@ def build_model(model_cfg: dict[str, Any], pretrained: bool = True) -> nn.Module
     weights = model_cfg.get("weights") if pretrained else None
     if model_cfg.get("head", "regression") == "heatmap":
         return HeatmapLandmarkRegressor(NUM_LANDMARKS, int(model_cfg.get("decoder_dim", 96)), weights)
+    if model_cfg.get("head") == "heatmap_mesh":
+        return MeshLandmarkModel(NUM_LANDMARKS, int(model_cfg.get("decoder_dim", 96)), weights)
     return LandmarkRegressor(
         num_landmarks=NUM_LANDMARKS,
         hidden_dim=int(model_cfg.get("hidden_dim", 512)),

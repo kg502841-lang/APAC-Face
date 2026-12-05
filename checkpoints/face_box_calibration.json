@@ -1,0 +1,8 @@
+{
+  "side_ratio": 1.1727749489988957,
+  "dx": -0.005405426025390625,
+  "dy": 0.05397729440168901,
+  "faces": 2959,
+  "tried": 3000,
+  "detector": "MediaPipe BlazeFace (face_detector.tflite)"
+}

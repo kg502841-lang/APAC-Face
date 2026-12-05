@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>APAC-Face full swap test</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles/main.css">
+  <style>
+    .fs-page { padding: 40px 0 72px; }
+    .fs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 20px 0; }
+    .fs-grid figure { margin: 0; background: var(--faceify-bg-darker); border: 1px solid var(--faceify-border); border-radius: 12px; padding: 10px; }
+    .fs-grid canvas { width: 100%; height: auto; display: block; border-radius: 8px; background: #0a0f1a; }
+    .fs-grid figcaption { font-size: 0.85rem; color: var(--faceify-text-muted); margin-top: 6px; }
+    #fs-log { white-space: pre-wrap; font-family: var(--faceify-font-mono); font-size: 0.8rem; background: var(--faceify-bg-card); border-radius: 12px; padding: 14px; }
+    @media (max-width: 768px) { .fs-grid { grid-template-columns: 1fr; } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js" crossorigin="anonymous"></script>
+</head>
+<body>
+<div id="faceify-landmark-app">
+  <main class="fcf-container fs-page">
+    <h1 class="fcf-title-md">Full swap test: <span class="fcf-cyan-text">APAC-Face vs MediaPipe</span></h1>
+    <p class="fcf-subtitle" style="margin:0">Both called through the same MediaPipe-style API on the WFLW gallery faces (hand-labelled).
+      Left: Google MediaPipe Face Landmarker. Right: ApacFaceLandmarker (MediaPipe's landmark model not used).</p>
+    <div class="fcf-hero-actions"><button class="fcf-btn fcf-btn-primary" id="fs-run">Run on the gallery</button></div>
+    <div class="fs-grid">
+      <figure><canvas id="fs-mp"></canvas><figcaption id="fs-mp-cap">MediaPipe</figcaption></figure>
+      <figure><canvas id="fs-apac"></canvas><figcaption id="fs-apac-cap">APAC-Face (drop-in)</figcaption></figure>
+    </div>
+    <div id="fs-log">Loading models ...</div>
+  </main>
+</div>
+<script type="module">
+import { ApacFaceLandmarker } from "./js/apac-face-landmarker.js";
+const V = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const log = (s) => { document.getElementById("fs-log").textContent += "\n" + s; };
+const vision = await import(`${V}/vision_bundle.mjs`);
+const fileset = await vision.FilesetResolver.forVisionTasks(`${V}/wasm`);
+const mp = await vision.FaceLandmarker.createFromOptions(fileset, {
+  baseOptions: { modelAssetPath: "./models/face_landmarker.task", delegate: "GPU" }, runningMode: "IMAGE",
+  numFaces: 1, outputFacialTransformationMatrixes: true });
+const apac = await ApacFaceLandmarker.createFromOptions(vision, fileset, { runningMode: "IMAGE" });
+document.getElementById("fs-log").textContent = "Models ready (MediaPipe + ApacFaceLandmarker).";
+window.__fs = { mp, apac, vision };
+const TESS = vision.FaceLandmarker.FACE_LANDMARKS_TESSELATION;
+// 68 shared points: MediaPipe vertex <-> iBUG 68 (same table as the Python benchmark)
+const MP68 = [162,234,93,58,172,136,149,148,152,377,378,365,397,288,323,454,389,70,63,105,66,107,336,296,334,293,300,168,197,5,4,75,97,2,326,305,33,160,158,133,153,144,362,385,387,263,373,380,61,39,37,0,267,269,291,405,314,17,84,181,78,81,13,311,308,402,14,178];
+
+function draw(canvas, img, lms, color) {
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  const c = canvas.getContext("2d");
+  c.drawImage(img, 0, 0);
+  if (!lms) return;
+  const W = canvas.width, H = canvas.height;
+  c.strokeStyle = color + "66"; c.lineWidth = 0.6; c.beginPath();
+  for (const { start, end } of TESS) { c.moveTo(lms[start].x * W, lms[start].y * H); c.lineTo(lms[end].x * W, lms[end].y * H); }
+  c.stroke();
+  c.fillStyle = color;
+  for (const i of MP68) { c.beginPath(); c.arc(lms[i].x * W, lms[i].y * H, 1.6, 0, 6.3); c.fill(); }
+}
+
+function nme68(lms, W, H, gt, offset) {   // annotation convention: MediaPipe's style offset applied, like the benchmark
+  const p = MP68.map((i) => [lms[i].x * W - 0.5, lms[i].y * H - 0.5]);
+  const a = p[36], b = p[45], vx = b[0] - a[0], vy = b[1] - a[1], s = Math.hypot(vx, vy), cs = vx / s, sn = vy / s;
+  const q = p.map(([x, y], k) => [x + (cs * offset[k][0] - sn * offset[k][1]) * s, y + (sn * offset[k][0] + cs * offset[k][1]) * s]);
+  const iod = Math.hypot(gt[36][0] - gt[45][0], gt[36][1] - gt[45][1]);
+  return q.reduce((t, [x, y], k) => t + Math.hypot(x - gt[k][0], y - gt[k][1]), 0) / 68 / iod;
+}
+
+document.getElementById("fs-run").onclick = async () => {
+  const bench = await (await fetch("./data/wflw_benchmark.json")).json();
+  const offset = apac.meta.correction.offset_68;
+  const res = { mp: [], apac: [], agree: [], ms: [], layout: { row: 0, col: 0 } };
+  for (const s of bench.samples) {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = s.imagePath; });
+    const a = mp.detect(img);
+    if (!a.faceLandmarks.length) continue;
+    const t0 = performance.now();
+    const b = await apac.detect(img);
+    res.ms.push(performance.now() - t0);
+    if (!b.faceLandmarks.length) continue;
+    const W = img.naturalWidth, H = img.naturalHeight, gt = s.gt68;
+    res.mp.push(nme68(a.faceLandmarks[0], W, H, gt, offset));
+    res.apac.push(nme68(b.faceLandmarks[0], W, H, gt, offset));
+    const m = a.faceLandmarks[0], o = b.faceLandmarks[0];
+    const iod = Math.hypot((m[33].x - m[263].x) * W, (m[33].y - m[263].y) * H);
+    res.agree.push(m.reduce((t, p, i) => t + Math.hypot((p.x - o[i].x) * W, (p.y - o[i].y) * H), 0) / m.length / iod);
+    // matrix element order: compare ours (row-major) with MediaPipe's data, as is and transposed
+    const md = a.facialTransformationMatrixes[0].data, od = b.facialTransformationMatrixes[0].data;
+    const T = (d) => [0, 1, 2, 3].flatMap((j) => [0, 1, 2, 3].map((i) => d[i * 4 + j]));
+    const rot = (d) => [0, 1, 2, 4, 5, 6, 8, 9, 10].map((k) => d[k]);
+    const dist = (x, y) => rot(x).reduce((t, v, k) => t + Math.abs(v - rot(y)[k]), 0);
+    res.layout[dist(md, od) <= dist(md, T(od)) ? "row" : "col"] += 1;
+    draw(document.getElementById("fs-mp"), img, a.faceLandmarks[0], "#00b8d4");
+    draw(document.getElementById("fs-apac"), img, b.faceLandmarks[0], "#f59e0b");
+    document.getElementById("fs-mp-cap").textContent = `MediaPipe: ${(res.mp.at(-1) * 100).toFixed(2)}% error on this face`;
+    document.getElementById("fs-apac-cap").textContent = `APAC-Face drop-in: ${(res.apac.at(-1) * 100).toFixed(2)}% error on this face`;
+  }
+  const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+  const med = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+  window.__fsResult = { faces: res.mp.length, mp: mean(res.mp), apac: mean(res.apac),
+    wins: res.mp.filter((v, i) => res.apac[i] < v).length, agree: mean(res.agree), ms: med(res.ms), layout: res.layout };
+  log(`Faces (both found): ${res.mp.length}`);
+  log(`68-point error vs hand labels: MediaPipe ${(mean(res.mp) * 100).toFixed(2)}%  |  APAC-Face drop-in ${(mean(res.apac) * 100).toFixed(2)}%`);
+  log(`APAC-Face better on ${window.__fsResult.wins} of ${res.mp.length} faces`);
+  log(`Whole-mesh distance between the two: ${(mean(res.agree) * 100).toFixed(2)}% of eye distance`);
+  log(`APAC-Face time per photo (detector + network + pose): ${med(res.ms).toFixed(0)} ms median`);
+  log(`Pose matrix element order matches MediaPipe as: ${res.layout.row >= res.layout.col ? "row-major" : "column-major"} (${res.layout.row} vs ${res.layout.col})`);
+};
+</script>
+</body>
+</html>

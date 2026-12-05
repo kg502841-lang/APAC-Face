@@ -100,6 +100,14 @@ experiments:
     model:
       head: heatmap
       decoder_dim: 96
+  fullmesh:
+    label: Full swap (98 + 478-point mesh)
+    description: The pseudo model plus a 478-point mesh and depth head distilled from MediaPipe; trained by src/train_mesh.py.
+    augment: true
+    balanced_sampling: true
+    model:
+      head: heatmap_mesh
+      decoder_dim: 96
 
 eval:
   baseline: baseline

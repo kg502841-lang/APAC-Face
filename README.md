@@ -202,6 +202,42 @@ evaluate anything.
   pass, 4.46%). In the browser it matches PyTorch to 0.18 px on average, and on the 70-face gallery it beats
   MediaPipe on 57 of the 58 faces MediaPipe detects (the heatmap model: 55).
 
+### Full swap: a drop-in replacement for MediaPipe Face Landmarker
+
+For products built on MediaPipe's full output (478-point mesh, depth, iris, head pose), `fullmesh` produces all of
+it without running MediaPipe's landmark model. The browser module `web/js/apac-face-landmarker.js` has
+MediaPipe's interface (`createFromOptions`, `detect`, `detectForVideo`) and result shape (`faceLandmarks`,
+`facialTransformationMatrixes`), so existing code keeps its landmark indices and mesh constants.
+
+**How each part is made, and what can be claimed:**
+
+| Output | Source | Claim |
+|---|---|---|
+| 98 points | the deployed `pseudo` model's head, human labels | more accurate than MediaPipe (measured) |
+| 68 mesh points shared with the 98 | moved to the 98-point head's positions (MediaPipe's labelling convention) | more accurate than MediaPipe (measured below) |
+| Other ~400 mesh points, depth, iris | a second head **distilled from MediaPipe's output**, smoothly corrected around the 68 | MediaPipe-like; **not** claimed better: no hand-labelled 478-point data exists to test them |
+| Head pose matrix | computed from the mesh (3D alignment to a reference face), calibrated on training faces | agrees with MediaPipe to 3.4° median |
+| Face location | MediaPipe's small face detector (BlazeFace, inside `face_landmarker.task`) | unchanged component |
+
+Training (`python -m src.mesh_targets`, then `python -m src.train_mesh --epochs 30`) starts from `pseudo.pth` and
+keeps its 98-point accuracy (WFLW validation, MediaPipe-located crops: 4.63% → 4.65%). Test, 2,267 WFLW faces
+(`python -m src.full_swap`, `results/full_swap_eval.json`):
+
+| WFLW test | MediaPipe | Full swap |
+|---|---|---|
+| 68 shared points, NME (MediaPipe's style offset applied to both) | 7.28% | **4.87%** (−33%, 95% CI of the drop 2.1–2.7 points) |
+| Inner face only | 5.46% | **4.04%** |
+| Whole mesh: distance to MediaPipe's mesh | – | 4.9% of eye distance (4.4% before correction) |
+| Depth: correlation with MediaPipe's | – | 0.994 |
+| Head pose: rotation difference from MediaPipe's matrix | – | 3.4° median, 7.2° at the 90th percentile |
+| Face found | – | 100% of the faces MediaPipe found |
+
+In the browser (`web/fullswap.html`, both called through the same API on the 70-face WFLW gallery): 68-point
+error 4.73% vs MediaPipe's 9.66%, better on 56 of 58 faces; the pose matrix uses MediaPipe's element order; it
+matches the Python pipeline to about 0.5 px. **Speed: 47 ms per photo vs MediaPipe's 19 ms** (laptop CPU,
+4 threads); not yet optimised for phones. `detect` / `detectForVideo` return a Promise, so call sites add `await`.
+The training data licences (research-only) apply to this model as to the others.
+
 ### Video benchmark: tracking stability, lag and failures
 
 `python -m src.video_eval` measures what single images cannot. There is no video with per-frame manual
@@ -490,6 +526,12 @@ APAC-Face/
 │   ├── evaluate.py          WFLW test evaluation, tables and figures
 │   ├── apac_eval.py         per-group consistency (and accuracy, given annotations)
 │   ├── apac_labels.py       hand-labelled APAC test set: prepare faces, progress, per-group accuracy
+│   ├── mesh_targets.py      478-point mesh targets distilled from MediaPipe (full swap)
+│   ├── train_mesh.py        trains the full-swap model (98 points + 478-point mesh + depth)
+│   ├── full_swap.py         full-swap inference, mesh correction, evaluation
+│   ├── head_pose.py         MediaPipe-style transformation matrix from the mesh
+│   ├── face_box.py          face detector box -> crop calibration
+│   ├── export_fullmesh.py   ONNX export for web/js/apac-face-landmarker.js
 │   ├── pseudo_labels.py     machine labels for unannotated APAC photos (self-training)
 │   ├── scut_eval.py         Asian vs Caucasian accuracy on SCUT-FBP5500 (manual landmarks)
 │   ├── serve_web.py         web server: cross-origin isolation + label storage for the labelling tool

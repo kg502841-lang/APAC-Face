@@ -1,0 +1,33 @@
+2026-12-05 11:52:35 | INFO    | train_mesh | initialised from pseudo.pth (new: mesh head) | 6785 train + 8650 APAC faces | batch 32
+2026-12-05 11:52:47 | INFO    | train_mesh | start: val 98-pt NME 0.0463 (MediaPipe-located crops), mesh distance to MediaPipe 0.5799
+2026-12-05 11:55:25 | INFO    | train_mesh | epoch  1/30  loss 98 0.00738 mesh 0.05257 z 0.04091  val 98-pt NME 0.0489  mesh->MP 0.0582 * 158s
+2026-12-05 11:56:00 | INFO    | train_mesh | epoch  2/30  loss 98 0.00805 mesh 0.01238 z 0.02125  val 98-pt NME 0.0479  mesh->MP 0.0436 * 35s
+2026-12-05 11:56:36 | INFO    | train_mesh | epoch  3/30  loss 98 0.00787 mesh 0.01017 z 0.01724  val 98-pt NME 0.0475  mesh->MP 0.0394 * 36s
+2026-12-05 11:57:14 | INFO    | train_mesh | epoch  4/30  loss 98 0.00753 mesh 0.00901 z 0.01555  val 98-pt NME 0.0478  mesh->MP 0.0411  38s
+2026-12-05 11:57:52 | INFO    | train_mesh | epoch  5/30  loss 98 0.00717 mesh 0.00865 z 0.01436  val 98-pt NME 0.0475  mesh->MP 0.0367 * 38s
+2026-12-05 11:58:31 | INFO    | train_mesh | epoch  6/30  loss 98 0.00716 mesh 0.00807 z 0.01367  val 98-pt NME 0.0477  mesh->MP 0.0363 * 38s
+2026-12-05 11:59:10 | INFO    | train_mesh | epoch  7/30  loss 98 0.00763 mesh 0.00808 z 0.01302  val 98-pt NME 0.0471  mesh->MP 0.0356 * 39s
+2026-12-05 11:59:48 | INFO    | train_mesh | epoch  8/30  loss 98 0.00719 mesh 0.00736 z 0.01265  val 98-pt NME 0.0478  mesh->MP 0.0342 * 38s
+2026-12-05 12:00:23 | INFO    | train_mesh | epoch  9/30  loss 98 0.00736 mesh 0.00758 z 0.01265  val 98-pt NME 0.0473  mesh->MP 0.0339 * 35s
+2026-12-05 12:00:58 | INFO    | train_mesh | epoch 10/30  loss 98 0.00761 mesh 0.00733 z 0.01213  val 98-pt NME 0.0473  mesh->MP 0.0338 * 35s
+2026-12-05 12:01:33 | INFO    | train_mesh | epoch 11/30  loss 98 0.00713 mesh 0.00685 z 0.01174  val 98-pt NME 0.0470  mesh->MP 0.0332 * 35s
+2026-12-05 12:02:08 | INFO    | train_mesh | epoch 12/30  loss 98 0.00724 mesh 0.00700 z 0.01116  val 98-pt NME 0.0470  mesh->MP 0.0326 * 35s
+2026-12-05 12:02:42 | INFO    | train_mesh | epoch 13/30  loss 98 0.00710 mesh 0.00691 z 0.01136  val 98-pt NME 0.0471  mesh->MP 0.0322 * 35s
+2026-12-05 12:03:17 | INFO    | train_mesh | epoch 14/30  loss 98 0.00773 mesh 0.00687 z 0.01088  val 98-pt NME 0.0470  mesh->MP 0.0320 * 35s
+2026-12-05 12:03:52 | INFO    | train_mesh | epoch 15/30  loss 98 0.00723 mesh 0.00664 z 0.01047  val 98-pt NME 0.0470  mesh->MP 0.0313 * 35s
+2026-12-05 12:04:27 | INFO    | train_mesh | epoch 16/30  loss 98 0.00710 mesh 0.00663 z 0.01012  val 98-pt NME 0.0467  mesh->MP 0.0315 * 35s
+2026-12-05 12:05:02 | INFO    | train_mesh | epoch 17/30  loss 98 0.00716 mesh 0.00636 z 0.01031  val 98-pt NME 0.0467  mesh->MP 0.0315 * 35s
+2026-12-05 12:05:37 | INFO    | train_mesh | epoch 18/30  loss 98 0.00730 mesh 0.00638 z 0.01013  val 98-pt NME 0.0468  mesh->MP 0.0311 * 35s
+2026-12-05 12:06:12 | INFO    | train_mesh | epoch 19/30  loss 98 0.00678 mesh 0.00641 z 0.00940  val 98-pt NME 0.0468  mesh->MP 0.0310 * 35s
+2026-12-05 12:06:47 | INFO    | train_mesh | epoch 20/30  loss 98 0.00725 mesh 0.00591 z 0.00926  val 98-pt NME 0.0467  mesh->MP 0.0308 * 35s
+2026-12-05 12:07:21 | INFO    | train_mesh | epoch 21/30  loss 98 0.00717 mesh 0.00627 z 0.00926  val 98-pt NME 0.0467  mesh->MP 0.0305 * 35s
+2026-12-05 12:07:56 | INFO    | train_mesh | epoch 22/30  loss 98 0.00689 mesh 0.00612 z 0.00933  val 98-pt NME 0.0466  mesh->MP 0.0305 * 35s
+2026-12-05 12:08:31 | INFO    | train_mesh | epoch 23/30  loss 98 0.00701 mesh 0.00635 z 0.00935  val 98-pt NME 0.0466  mesh->MP 0.0303 * 35s
+2026-12-05 12:09:06 | INFO    | train_mesh | epoch 24/30  loss 98 0.00733 mesh 0.00596 z 0.00895  val 98-pt NME 0.0466  mesh->MP 0.0303  35s
+2026-12-05 12:09:41 | INFO    | train_mesh | epoch 25/30  loss 98 0.00683 mesh 0.00623 z 0.00878  val 98-pt NME 0.0466  mesh->MP 0.0302 * 35s
+2026-12-05 12:10:16 | INFO    | train_mesh | epoch 26/30  loss 98 0.00740 mesh 0.00627 z 0.00888  val 98-pt NME 0.0466  mesh->MP 0.0302 * 35s
+2026-12-05 12:10:50 | INFO    | train_mesh | epoch 27/30  loss 98 0.00778 mesh 0.00613 z 0.00860  val 98-pt NME 0.0464  mesh->MP 0.0301 * 35s
+2026-12-05 12:11:25 | INFO    | train_mesh | epoch 28/30  loss 98 0.00693 mesh 0.00589 z 0.00849  val 98-pt NME 0.0466  mesh->MP 0.0300  35s
+2026-12-05 12:12:00 | INFO    | train_mesh | epoch 29/30  loss 98 0.00691 mesh 0.00653 z 0.00863  val 98-pt NME 0.0465  mesh->MP 0.0300  35s
+2026-12-05 12:12:35 | INFO    | train_mesh | epoch 30/30  loss 98 0.00675 mesh 0.00618 z 0.00851  val 98-pt NME 0.0465  mesh->MP 0.0300  35s
+2026-12-05 12:12:36 | INFO    | train_mesh | Done -> D:\Projects\New Industrial\checkpoints\fullmesh.pth
