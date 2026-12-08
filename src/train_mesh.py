@@ -227,7 +227,7 @@ def train(cfg: dict[str, Any], init: str, epochs: int, device_pref: str, smoke: 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train the full-swap 98-point + 478-point mesh model")
     parser.add_argument("--config", default=None)
-    parser.add_argument("--init", default=None, help="checkpoint to start from (default: inference.default_model)")
+    parser.add_argument("--init", default=None, help="checkpoint to start from (default: inference.web_model, the 98-point model)")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
     parser.add_argument("--smoke", action="store_true")
@@ -239,7 +239,7 @@ def main() -> None:
     handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
     handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt="%Y-%m-%d %H:%M:%S"))
     log.addHandler(handler)
-    r = train(cfg, args.init or cfg["inference"]["default_model"], 2 if args.smoke else args.epochs, args.device,
+    r = train(cfg, args.init or cfg["inference"]["web_model"], 2 if args.smoke else args.epochs, args.device,
               args.smoke, args.experiment)
     log.info("Done -> %s", r["path"])
 

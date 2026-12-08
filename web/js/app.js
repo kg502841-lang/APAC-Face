@@ -48,7 +48,7 @@
     galleryPageSize: 12
   };
 
-  const MODEL_LABEL = { baseline: "Google MediaPipe", apac: "APAC-Face (trained)" };
+  const MODEL_LABEL = { baseline: "Google MediaPipe", apac: "APAC-Face (full-swap model)" };
   const UI = {};
 
   function initDOMElements() {
@@ -280,8 +280,8 @@
   }
 
   /**
-   * Live loop. MediaPipe runs whenever it is displayed or APAC-Face needs a face location;
-   * APAC-Face otherwise tracks the face from its previous landmarks.
+   * Live loop. Both models run on every frame, each finding and tracking the face on its own
+   * (APAC-Face: its face detector, then its own points, re-detecting every few frames).
    */
   function startWebcamLoop() {
     async function loop() {
@@ -289,15 +289,9 @@
       if (!state.isProcessingFrame && UI.videoEl.readyState >= 2) {
         state.isProcessingFrame = true;
         try {
-          // Both models run on every frame so they can be compared live. MediaPipe's face location is
-          // handed to APAC-Face only when its tracker asks for one (start, re-check every N frames).
-          const needSeed = state.apacDetector.needsSeed();
-          const mp = await state.baselineDetector.detect(UI.videoEl);
-          state.results.baseline = mp;
-          state.results.apac = await state.apacDetector.detect(UI.videoEl, {
-            mediapipeLandmarks: needSeed && mp.faceDetected ? mp.landmarks : null,
-            seedChecked: needSeed
-          });
+          // Both models run on every frame so they can be compared live; neither uses the other's output.
+          state.results.baseline = await state.baselineDetector.detect(UI.videoEl);
+          state.results.apac = await state.apacDetector.detect(UI.videoEl);
           updateLiveMeasurements();
           if (state.compareMode) {
             renderCanvas(UI.canvasCompareBaseline, UI.videoEl, landmarksOf('baseline'), null, null, 'baseline');
@@ -410,7 +404,7 @@
   async function runDetectionOnImage(imgElement) {
     if (!imgElement) return;
     const mp = await state.baselineDetector.detect(imgElement);
-    const apac = await state.apacDetector.detect(imgElement, { mediapipeLandmarks: mp.faceDetected ? mp.landmarks : null });
+    const apac = await state.apacDetector.detect(imgElement);
     if (imgElement !== state.currentImageElement) return;  // a newer photo was loaded meanwhile
     state.results = { baseline: mp, apac };
 
@@ -464,14 +458,18 @@
     ctx.drawImage(mediaElement, 0, 0, width, height);
 
     const isApac = modelKey === 'apac';
-    if (state.showConnections && state.showPredictions && predictedLandmarks && predictedLandmarks.length > 0) {
-      const connections = isApac ? state.apacDetector.getConnections() : state.baselineDetector.getConnections();
-      ctx.strokeStyle = isApac ? "rgba(245, 158, 11, 0.55)" : "rgba(0, 229, 255, 0.22)";
-      ctx.lineWidth = (isApac ? 1.4 : 0.8) * scale;
+    // Mesh: MediaPipe's 478-point mesh, and APAC-Face's own 478-point 3D mesh (same topology)
+    const apacRes = state.results.apac;
+    const meshPts = isApac ? (apacRes && apacRes.faceDetected && predictedLandmarks.length ? apacRes.mesh : null)
+                           : predictedLandmarks;
+    if (state.showConnections && state.showPredictions && meshPts && meshPts.length > 0) {
+      const connections = isApac ? state.apacDetector.getMeshConnections() : state.baselineDetector.getConnections();
+      ctx.strokeStyle = isApac ? "rgba(245, 158, 11, 0.35)" : "rgba(0, 229, 255, 0.22)";
+      ctx.lineWidth = 0.8 * scale;
       ctx.beginPath();
       for (const [a, b] of connections) {
-        const p1 = predictedLandmarks[a];
-        const p2 = predictedLandmarks[b];
+        const p1 = meshPts[a];
+        const p2 = meshPts[b];
         if (p1 && p2) {
           ctx.moveTo(p1.x, p1.y);
           ctx.lineTo(p2.x, p2.y);
@@ -541,7 +539,8 @@
   function updateLiveMetrics(result) {
     if (!result) return;
     const n = result.faceDetected ? result.landmarks.length : 0;
-    UI.metricLandmarksCount.textContent = `${n} pts`;
+    const mesh = result.faceDetected && result.mesh ? result.mesh.length : 0;
+    UI.metricLandmarksCount.textContent = mesh ? `${n} pts + ${mesh} mesh` : `${n} pts`;
     UI.metricFaceStatus.textContent = result.error ? "Model unavailable"
       : (result.trackState === "fallback" ? "Centred-crop fallback" : (result.faceDetected ? "Face Detected" : "No Face Found"));
     UI.metricProcessingTime.textContent = `${result.executionTimeMs || 0} ms`;
@@ -628,12 +627,18 @@
     });
   }
 
+  /** Benchmark entry of the model this page runs, scored with the face location it uses on this page. */
+  function apacBenchKey(bm) {
+    const web = state.benchmark.web_model || 'proposed';
+    if (bm.located_key && bm.methods[bm.located_key]) return bm.located_key;   // full-swap model: own face detector
+    return bm.methods[`${web}_mp_located`] ? `${web}_mp_located` : web;
+  }
+
   /** The model's measured benchmark error, for context under a live card. */
   function benchmarkLine(key, metric) {
     const bm = state.benchmark && state.benchmark.mediapipe;
     if (!bm) return "";
-    const web = state.benchmark.web_model || 'proposed';
-    const d = (key === 'baseline' ? bm.methods.mediapipe : (bm.methods[`${web}_mp_located`] || bm.methods[web])).detected_faces;
+    const d = (key === 'baseline' ? bm.methods.mediapipe : bm.methods[apacBenchKey(bm)]).detected_faces;
     if (metric === 'mean') return `Benchmark error of this model: ${d.mean_error_px.toFixed(2)} px`;
     if (metric === 'nme') return `Benchmark NME of this model: ${(d.nme * 100).toFixed(2)}%`;
     return `Benchmark: ${(d.point_failure_rate * 100).toFixed(1)}% of its points fail (>8%)`;
@@ -697,10 +702,6 @@
       } else {
         UI.gtCompareSummary.textContent = `${mb ? MODEL_LABEL.apac : MODEL_LABEL.baseline} found no face on this image.`;
       }
-      const ap = state.results.apac;
-      if (ap && ap.trackState === "fallback") {
-        UI.gtCompareSummary.textContent += " MediaPipe gave no face location, so APAC-Face ran on a centred crop with two refinement passes.";
-      }
       return;
     }
 
@@ -709,8 +710,7 @@
     const agree = state.datasetManager && state.datasetManager.calculateAgreement(landmarksOf('baseline'), landmarksOf('apac'));
     if (bm) {
       const B = bm.methods.mediapipe.detected_faces;
-      const web = state.benchmark.web_model || 'proposed';
-      const A = (bm.methods[`${web}_mp_located`] || bm.methods[web]).detected_faces;
+      const A = bm.methods[apacBenchKey(bm)].detected_faces;
       UI.gtCompareBody.innerHTML = `
         <tr><td>Mean Euclidean Error (benchmark)</td><td>${B.mean_error_px.toFixed(2)} px</td><td class="fcf-win">${A.mean_error_px.toFixed(2)} px</td></tr>
         <tr><td>NME, 68 points (benchmark)</td><td>${(B.nme * 100).toFixed(2)}%</td><td class="fcf-win">${(A.nme * 100).toFixed(2)}%</td></tr>
@@ -752,8 +752,10 @@
     const mp = M.mediapipe.detected_faces;
     const mc = M.mediapipe_calibrated.detected_faces;
     const std = M[web].detected_faces;                           // standard WFLW protocol (ground-truth crop)
-    const locKey = M[`${web}_mp_located`] ? `${web}_mp_located` : web;
-    const ap = M[locKey].detected_faces;                         // same face location as MediaPipe (what this page runs)
+    const locKey = apacBenchKey(bm);
+    const ap = M[locKey].detected_faces;                         // located as on this page
+    const ownDetector = locKey === bm.located_key;               // full-swap model: MediaPipe's face detector, not its landmarks
+    const locText = ownDetector ? "face found by MediaPipe's face detector, as on this page" : "same face location as MediaPipe";
     const cmp = bm.comparison[`${locKey}_vs_mediapipe`];
     const cmpCal = bm.comparison[`${locKey}_vs_mediapipe_calibrated`];
     const pct = (v, d = 2) => `${(v * 100).toFixed(d)}%`;
@@ -762,7 +764,7 @@
       <div class="fcf-gt-card"><div class="fcf-metric-label">NME · Google MediaPipe</div>
         <div class="fcf-metric-val">${pct(mp.nme)}</div><div class="fcf-metric-sub">68 points, ${bm.faces_detected.toLocaleString()} faces</div></div>
       <div class="fcf-gt-card fcf-gt-card-emerald"><div class="fcf-metric-label">NME · APAC-Face</div>
-        <div class="fcf-metric-val" style="color: var(--faceify-amber);">${pct(ap.nme)}</div><div class="fcf-metric-sub">same faces, same face location as MediaPipe</div></div>
+        <div class="fcf-metric-val" style="color: var(--faceify-amber);">${pct(ap.nme)}</div><div class="fcf-metric-sub">same faces, ${locText}</div></div>
       <div class="fcf-gt-card"><div class="fcf-metric-label">Error reduction vs MediaPipe</div>
         <div class="fcf-metric-val" style="color: var(--faceify-emerald);">−${cmp.nme_reduction_pct.toFixed(1)}%</div>
         <div class="fcf-metric-sub">95% CI of NME drop ${(cmp.bootstrap_nme_diff.ci_low * 100).toFixed(2)}–${(cmp.bootstrap_nme_diff.ci_high * 100).toFixed(2)} pts</div></div>
@@ -772,7 +774,7 @@
     const bars = [
       ["Google MediaPipe", mp.nme, "fcf-bar-mp"],
       ["MediaPipe, offset-corrected", mc.nme, "fcf-bar-mp-cal"],
-      ["APAC-Face, same face location", ap.nme, "fcf-bar-apac"],
+      [ownDetector ? "APAC-Face, as on this page" : "APAC-Face, same face location", ap.nme, "fcf-bar-apac"],
       ["APAC-Face, standard WFLW crop", std.nme, "fcf-bar-apac-std"]
     ];
     const max = Math.max(...bars.map(b => b[1]));
@@ -799,8 +801,13 @@
 
     const ac = state.benchmark.apac_consistency;
     if (ac && apacBody) {
-      // the deployed web model when the consistency run covered it, otherwise the "proposed" headline model
-      const shown = ac.models.includes(state.benchmark.web_model) ? state.benchmark.web_model : 'proposed';
+      // the model this page runs when the consistency run covered it, else the model it is built on, else "proposed"
+      const shown = [state.benchmark.web_model, state.benchmark.base_model, 'proposed'].find(m => m && ac.models.includes(m));
+      if (shown !== state.benchmark.web_model) {
+        apacBody.closest('table').querySelectorAll('thead th').forEach(th => {
+          if (th.textContent === '· APAC-Face') th.textContent = `· APAC-Face (${shown} model)`;
+        });
+      }
       apacBody.innerHTML = Object.values(ac.groups).map(g => `
         <tr><td>${g.label}${g.apac ? '' : ' <span style="color:var(--faceify-text-dim)">(reference)</span>'}</td><td>${g.images}</td>
         <td>${pct(g.models.baseline.flip)}</td><td class="fcf-win">${pct(g.models[shown].flip)}</td>
@@ -811,8 +818,11 @@
     note.innerHTML = `
       <strong>How this was measured.</strong> ${bm.protocol.dataset}; ${bm.protocol.layout}; normalised by ${bm.protocol.normalisation}.
       MediaPipe ${bm.mediapipe_version} detected ${pct(bm.detection_rate, 1)} of the faces; every number uses those faces for every method.
-      Headline APAC-Face numbers use the <em>same face location as MediaPipe</em> (our crop is built from MediaPipe's own detection,
-      exactly as on this page); the standard WFLW protocol, which crops around the annotated face, gives ${pct(std.nme)}.
+      ${ownDetector
+        ? `Headline APAC-Face numbers are for the full-swap model as this page runs it: the face is found by MediaPipe's small face
+      detector (BlazeFace), then APAC-Face's 98 human-trained points are scored (MediaPipe's landmark model is not used)`
+        : `Headline APAC-Face numbers use the <em>same face location as MediaPipe</em> (our crop is built from MediaPipe's own detection,
+      exactly as on this page)`}; the standard WFLW protocol, which crops around the annotated face, gives ${pct(std.nme)}.
       "Offset-corrected" removes MediaPipe's systematic landmark-convention offset (learned on WFLW training faces) so it is judged on
       localisation, not labelling style. Against it APAC-Face still cuts 68-point NME by ${cmpCal.nme_reduction_pct.toFixed(1)}%
       (CI ${(cmpCal.bootstrap_nme_diff.ci_low * 100).toFixed(2)}–${(cmpCal.bootstrap_nme_diff.ci_high * 100).toFixed(2)} pts);

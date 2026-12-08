@@ -5,7 +5,8 @@
 Committed outputs (no dataset content):
     web/models/apac_face.onnx          the deployed model (inference.web_model) for ONNX Runtime Web
     web/models/model_meta.json         preprocessing, landmark maps, MediaPipe box calibration
-    web/data/benchmark_results.json    measured results shown on the page
+    web/data/benchmark_results.json    measured results shown on the page (the full-swap model's, when
+                                       results/full_swap_eval_<inference.web_full_swap>.json has them)
 Git-ignored outputs (dataset content, regenerate locally):
     web/benchmark/wflw/*.jpg + web/data/wflw_benchmark.json   WFLW test faces with REAL ground truth
     web/benchmark/apac/*.jpg + web/data/apac_gallery.json     APAC photos (no landmark ground truth)
@@ -96,13 +97,25 @@ def model_meta(cfg: dict[str, Any], onnx_info: dict[str, Any]) -> dict[str, Any]
     }
 
 
-def benchmark_results(cfg: dict[str, Any]) -> dict[str, Any]:
+def benchmark_results(cfg: dict[str, Any], web_model: str) -> dict[str, Any]:
     res = resolve_path(cfg["paths"]["results"])
-    out: dict[str, Any] = {"generated": time.strftime("%Y-%m-%d %H:%M:%S")}
+    out: dict[str, Any] = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "web_model": web_model,
+                           "base_model": web_model}
     if (res / "mediapipe_comparison.json").is_file():
         mp = load_json(res / "mediapipe_comparison.json")
         out["mediapipe"] = {k: mp[k] for k in ("protocol", "detection_rate", "faces_detected", "faces_total",
                                                "methods", "subsets", "comparison", "mediapipe_version")}
+    # The web app runs the full-swap model: its results (python -m src.full_swap --checkpoint <name>) replace the
+    # MediaPipe-comparison numbers, scored the same way on the same faces, with its own face detector.
+    full = cfg["inference"].get("web_full_swap")
+    fs_path = res / f"full_swap_eval_{full}.json"
+    if full and fs_path.is_file() and "benchmark" in load_json(fs_path) and "mediapipe" in out:
+        b = load_json(fs_path)["benchmark"]
+        out["mediapipe"].update({k: b[k] for k in ("methods", "subsets", "comparison", "located_key",
+                                                    "faces_detected", "faces_total", "detection_rate")})
+        out["mediapipe"]["protocol"] = {**out["mediapipe"]["protocol"],
+                                        "crop": "APAC-Face finds the face with MediaPipe's face detector, as in the app"}
+        out["web_model"] = full
     if (res / "metrics.json").is_file():
         m = load_json(res / "metrics.json")
         out["wflw98"] = {
@@ -180,6 +193,8 @@ def main() -> None:
     parser.add_argument("--config", default=None)
     parser.add_argument("--experiment", default=None, help="model to export (default: inference.web_model)")
     parser.add_argument("--apac-source", default=None, help="folder or .zip of {id}_{Group}.jpg photos")
+    parser.add_argument("--benchmark-only", action="store_true",
+                        help="only rewrite web/data/benchmark_results.json from the results folder")
     parser.add_argument("--wflw-per-condition", type=int, default=10)
     parser.add_argument("--apac-per-group", type=int, default=30)
     args = parser.parse_args()
@@ -187,9 +202,12 @@ def main() -> None:
     web = resolve_path(cfg["paths"].get("web", "web"))
     experiment = args.experiment or cfg["inference"].get("web_model") or cfg["eval"]["proposed"]
 
+    save_json(benchmark_results(cfg, experiment), web / "data" / "benchmark_results.json")
+    if args.benchmark_only:
+        log.info("Wrote %s", web / "data" / "benchmark_results.json")
+        return
     info = export_onnx(cfg, experiment, web / "models" / MODEL_FILE)
     save_json(model_meta(cfg, info), web / "models" / "model_meta.json")
-    save_json({**benchmark_results(cfg), "web_model": experiment}, web / "data" / "benchmark_results.json")
     build_cache(cfg)
     n = export_wflw_samples(cfg, web, args.wflw_per_condition, int(cfg["seed"]))
     log.info("WFLW benchmark gallery: %d faces with real ground truth", n)

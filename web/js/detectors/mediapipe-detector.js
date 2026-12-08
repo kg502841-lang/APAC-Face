@@ -13,6 +13,20 @@
 const MP_VISION_VERSION = "0.10.14";
 const MP_VISION_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VISION_VERSION}`;
 
+/** MediaPipe Tasks Vision, loaded once and shared: the MediaPipe baseline uses its Face Landmarker, APAC-Face only
+ *  its small face detector (BlazeFace) to find faces. */
+let _mpVisionPromise = null;
+function loadMediaPipeVision() {
+  if (!_mpVisionPromise) {
+    _mpVisionPromise = (async () => {
+      const vision = await import(`${MP_VISION_URL}/vision_bundle.mjs`);
+      const fileset = await vision.FilesetResolver.forVisionTasks(`${MP_VISION_URL}/wasm`);
+      return { vision, fileset };
+    })();
+  }
+  return _mpVisionPromise;
+}
+
 class MediaPipeDetector extends LandmarkDetector {
   constructor(options = {}) {
     super("Google MediaPipe (Baseline)", options);
@@ -28,8 +42,7 @@ class MediaPipeDetector extends LandmarkDetector {
 
   async initialize() {
     try {
-      const vision = await import(`${MP_VISION_URL}/vision_bundle.mjs`);
-      const fileset = await vision.FilesetResolver.forVisionTasks(`${MP_VISION_URL}/wasm`);
+      const { vision, fileset } = await loadMediaPipeVision();
       for (const delegate of ["GPU", "CPU"]) {
         try {
           this.landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
@@ -155,4 +168,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { MediaPipeDetector };
 } else {
   window.MediaPipeDetector = MediaPipeDetector;
+  window.loadMediaPipeVision = loadMediaPipeVision;
 }

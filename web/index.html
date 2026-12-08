@@ -15,7 +15,7 @@
   
   <!-- ONNX Runtime Web: runs the trained APAC-Face model on-device. MediaPipe Tasks Vision is
        imported by js/detectors/mediapipe-detector.js. -->
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
 
@@ -123,7 +123,7 @@
           </div>
           <div>
             <div class="fcf-trust-title">AI-Powered</div>
-            <div class="fcf-trust-desc">Trained 98-point landmark model</div>
+            <div class="fcf-trust-desc">98 points + 478-point 3D mesh</div>
           </div>
         </div>
 
@@ -218,8 +218,8 @@
               <button class="fcf-model-pill" id="fcf-model-btn-baseline" title="Google MediaPipe Face Landmarker (478-point mesh)">
                 Google MediaPipe (Baseline)
               </button>
-              <button class="fcf-model-pill active" id="fcf-model-btn-apac" title="Trained APAC-Face model (98 points)">
-                APAC-Face (Trained)
+              <button class="fcf-model-pill active" id="fcf-model-btn-apac" title="APAC-Face full-swap model (98 points + 478-point 3D mesh)">
+                APAC-Face (Full Swap)
               </button>
 
               <!-- Compare Toggle -->
@@ -255,8 +255,8 @@
                 </div>
                 <div class="fcf-compare-panel">
                   <div class="fcf-compare-label">
-                    <span>APAC-Face (Trained Model)</span>
-                    <span class="fcf-badge fcf-badge-amber" style="margin:0; padding:2px 8px; font-size:0.7rem;">98 pts</span>
+                    <span>APAC-Face (Full-Swap Model)</span>
+                    <span class="fcf-badge fcf-badge-amber" style="margin:0; padding:2px 8px; font-size:0.7rem;">98 + 478 PTS</span>
                   </div>
                   <canvas id="fcf-compare-canvas-apac" class="fcf-compare-canvas"></canvas>
                 </div>
@@ -320,7 +320,7 @@
                 <div class="fcf-metric-card" style="margin-bottom: 12px;">
                   <div class="fcf-metric-label">Landmarks Detected</div>
                   <div class="fcf-metric-val" id="fcf-val-landmarks-count">—</div>
-                  <div class="fcf-metric-sub">MediaPipe 478-vertex mesh · APAC-Face 98 points</div>
+                  <div class="fcf-metric-sub">MediaPipe 478-vertex mesh · APAC-Face 98 points + 478-vertex 3D mesh</div>
                 </div>
 
                 <div class="fcf-metric-card" style="margin-bottom: 12px;">
@@ -334,7 +334,7 @@
                 <div class="fcf-metric-card" style="margin-bottom: 12px;">
                   <div class="fcf-metric-label">Processing Latency</div>
                   <div class="fcf-metric-val" id="fcf-val-processing-time">—</div>
-                  <div class="fcf-metric-sub">On-device (WebGL / WebAssembly)</div>
+                  <div class="fcf-metric-sub">On-device (WebGPU / WebAssembly)</div>
                 </div>
 
                 <div class="fcf-metric-card" style="margin-bottom: 12px;">
@@ -342,7 +342,7 @@
                   <div class="fcf-metric-val" id="fcf-val-stability" style="font-size: 1.2rem; color: var(--faceify-cyan);">
                     —
                   </div>
-                  <div class="fcf-metric-sub" id="fcf-val-model-name">APAC-Face (Trained)</div>
+                  <div class="fcf-metric-sub" id="fcf-val-model-name">APAC-Face (full-swap model)</div>
                 </div>
               </div>
 
@@ -416,7 +416,7 @@
           </span>
         </div>
 
-        <div class="fcf-gt-model-line">Selected model: <strong id="fcf-gt-model-label">APAC-Face (trained)</strong></div>
+        <div class="fcf-gt-model-line">Selected model: <strong id="fcf-gt-model-label">APAC-Face (full-swap model)</strong></div>
 
         <div class="fcf-gt-grid">
           <div class="fcf-gt-card">
@@ -460,7 +460,7 @@
           </div>
           <div class="fcf-table-scroll" style="max-height: none;">
             <table class="fcf-table">
-              <thead><tr><th>Metric</th><th>Google MediaPipe</th><th>APAC-Face (trained)</th></tr></thead>
+              <thead><tr><th>Metric</th><th>Google MediaPipe</th><th>APAC-Face (full-swap)</th></tr></thead>
               <tbody id="fcf-gt-compare-tbody">
                 <tr><td colspan="3" style="text-align:center;">Loading ...</td></tr>
               </tbody>
@@ -774,7 +774,7 @@
               <div class="fcf-step-num">03</div>
               <h4 class="fcf-title-sm">Landmark Localization</h4>
               <p style="font-size: 0.85rem; color: var(--faceify-text-muted); margin: 0;">
-                MediaPipe regresses a 478-point mesh; the trained APAC-Face network regresses 98 WFLW landmarks.
+                MediaPipe regresses a 478-point mesh; APAC-Face's one network gives 98 human-trained landmarks plus the same 478-point 3D mesh, so it can replace MediaPipe directly.
               </p>
             </div>
 
@@ -858,7 +858,7 @@
                 <strong style="color: var(--faceify-text-primary); font-size: 0.9rem;">APAC Model Training</strong>
                 <span style="color: var(--faceify-emerald);">&check;</span>
               </div>
-              <span style="font-size: 0.78rem; color: var(--faceify-text-muted);">MobileNetV2 fine-tuned on WFLW with augmentation + balanced sampling</span>
+              <span style="font-size: 0.78rem; color: var(--faceify-text-muted);">MobileNetV2 on WFLW (augmentation + balanced sampling), then a 478-point 3D mesh head: the full-swap model</span>
             </div>
 
             <div class="fcf-stage-item done">

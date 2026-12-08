@@ -29,7 +29,347 @@
     "median": 3.361097238437071,
     "p90": 7.179186131121237
   },
-  "ms_per_face_python": 13.310100002854597,
+  "ms_per_face_python": 19.397100004425738,
   "model": "checkpoints/fullmesh_fast.pth",
-  "device": "cuda"
+  "device": "cuda",
+  "benchmark": {
+    "methods": {
+      "mediapipe": {
+        "label": "Google MediaPipe",
+        "detected_faces": {
+          "faces": 2267,
+          "nme": 0.08440045721067241,
+          "nme_median": 0.06378409845586892,
+          "nme_inner": 0.06443735573842875,
+          "mean_error_px": 6.136158466339111,
+          "failure_rate": 0.211733568592854,
+          "auc": 0.3077455488130389,
+          "point_failure_rate": 0.32349697708814446,
+          "median_point_error_px": 3.5164923667907715,
+          "points_within": {
+            "0.05": 0.4701276628869457,
+            "0.08": 0.6765030229118555,
+            "0.10": 0.7609499468071305
+          },
+          "regions": {
+            "Jawline": 0.1442897617816925,
+            "Eyebrows": 0.08984015136957169,
+            "Nose": 0.055416498333215714,
+            "Eyes": 0.053474001586437225,
+            "Mouth": 0.06237335130572319
+          }
+        }
+      },
+      "mediapipe_calibrated": {
+        "label": "MediaPipe (calibrated)",
+        "detected_faces": {
+          "faces": 2267,
+          "nme": 0.07275196160801238,
+          "nme_median": 0.052595084852080407,
+          "nme_inner": 0.05462228895399596,
+          "mean_error_px": 5.158245086669922,
+          "failure_rate": 0.1773268636965152,
+          "auc": 0.407981647284691,
+          "point_failure_rate": 0.24940320195127014,
+          "median_point_error_px": 2.781003952026367,
+          "points_within": {
+            "0.05": 0.5763577155608605,
+            "0.08": 0.7505967980487298,
+            "0.10": 0.8147655621578141
+          },
+          "regions": {
+            "Jawline": 0.12714098393917084,
+            "Eyebrows": 0.06866095960140228,
+            "Nose": 0.04994072765111923,
+            "Eyes": 0.04696261137723923,
+            "Mouth": 0.054305464029312134
+          }
+        }
+      },
+      "fullmesh_fast": {
+        "label": "Full swap, fast (mesh head at 28x28) (WFLW crop)",
+        "detected_faces": {
+          "faces": 2267,
+          "nme": 0.04244409659117966,
+          "nme_median": 0.036983989092995224,
+          "nme_inner": 0.03515952255790844,
+          "mean_error_px": 3.1703031063079834,
+          "failure_rate": 0.026025584472871635,
+          "auc": 0.583324391881957,
+          "point_failure_rate": 0.12063753600249098,
+          "median_point_error_px": 1.9437525272369385,
+          "points_within": {
+            "0.05": 0.7316873816134305,
+            "0.08": 0.8793624639975091,
+            "0.10": 0.922798982848543
+          },
+          "regions": {
+            "Jawline": 0.06429781764745712,
+            "Eyebrows": 0.04140951856970787,
+            "Nose": 0.031101012602448463,
+            "Eyes": 0.028470750898122787,
+            "Mouth": 0.037874121218919754
+          }
+        }
+      },
+      "fullmesh_fast_located": {
+        "label": "Full swap, fast (mesh head at 28x28) (own face detector)",
+        "detected_faces": {
+          "faces": 2267,
+          "nme": 0.04848651858208625,
+          "nme_median": 0.038030387185690344,
+          "nme_inner": 0.040201598114834126,
+          "mean_error_px": 3.5670173168182373,
+          "failure_rate": 0.03970004411116013,
+          "auc": 0.5655662278952972,
+          "point_failure_rate": 0.13531747061418303,
+          "median_point_error_px": 1.9936491250991821,
+          "points_within": {
+            "0.05": 0.7184215988998157,
+            "0.08": 0.8646825293858169,
+            "0.10": 0.9095850956174265
+          },
+          "regions": {
+            "Jawline": 0.07334128022193909,
+            "Eyebrows": 0.04816390573978424,
+            "Nose": 0.03518526628613472,
+            "Eyes": 0.03310926631093025,
+            "Mouth": 0.042733192443847656
+          }
+        }
+      }
+    },
+    "subsets": {
+      "mediapipe": {
+        "pose": {
+          "faces": 228,
+          "nme": 0.16798003550250198,
+          "nme_inner": 0.11577959451569367,
+          "failure_rate": 0.9517543859649122
+        },
+        "expression": {
+          "faces": 291,
+          "nme": 0.0985417298982125,
+          "nme_inner": 0.07608196824403984,
+          "failure_rate": 0.27491408934707906
+        },
+        "illumination": {
+          "faces": 625,
+          "nme": 0.07777100434755303,
+          "nme_inner": 0.060327766353213255,
+          "failure_rate": 0.1712
+        },
+        "makeup": {
+          "faces": 176,
+          "nme": 0.07104429319735746,
+          "nme_inner": 0.053979166314640274,
+          "failure_rate": 0.1590909090909091
+        },
+        "occlusion": {
+          "faces": 613,
+          "nme": 0.10246407452391927,
+          "nme_inner": 0.08339660406500927,
+          "failure_rate": 0.25938009787928223
+        },
+        "blur": {
+          "faces": 660,
+          "nme": 0.09330748309581398,
+          "nme_inner": 0.07463094670151116,
+          "failure_rate": 0.24242424242424243
+        }
+      },
+      "mediapipe_calibrated": {
+        "pose": {
+          "faces": 228,
+          "nme": 0.15863059727855466,
+          "nme_inner": 0.10923464072979945,
+          "failure_rate": 0.8903508771929824
+        },
+        "expression": {
+          "faces": 291,
+          "nme": 0.08834849330804496,
+          "nme_inner": 0.06716789891368559,
+          "failure_rate": 0.21649484536082475
+        },
+        "illumination": {
+          "faces": 625,
+          "nme": 0.06581556014180004,
+          "nme_inner": 0.050149699055929434,
+          "failure_rate": 0.136
+        },
+        "makeup": {
+          "faces": 176,
+          "nme": 0.06036462598109359,
+          "nme_inner": 0.04521959679217564,
+          "failure_rate": 0.13636363636363635
+        },
+        "occlusion": {
+          "faces": 613,
+          "nme": 0.09190416734532873,
+          "nme_inner": 0.07426818735999989,
+          "failure_rate": 0.2169657422512235
+        },
+        "blur": {
+          "faces": 660,
+          "nme": 0.08247968472054217,
+          "nme_inner": 0.0655487203215948,
+          "failure_rate": 0.20303030303030303
+        }
+      },
+      "fullmesh_fast": {
+        "pose": {
+          "faces": 228,
+          "nme": 0.07148840417829586,
+          "nme_inner": 0.061101628898313644,
+          "failure_rate": 0.14035087719298245
+        },
+        "expression": {
+          "faces": 291,
+          "nme": 0.04648263318763733,
+          "nme_inner": 0.03815242743106446,
+          "failure_rate": 0.013745704467353952
+        },
+        "illumination": {
+          "faces": 625,
+          "nme": 0.040863564157896146,
+          "nme_inner": 0.034046985574778685,
+          "failure_rate": 0.0144
+        },
+        "makeup": {
+          "faces": 176,
+          "nme": 0.03999874137467369,
+          "nme_inner": 0.03311589406343517,
+          "failure_rate": 0.022727272727272728
+        },
+        "occlusion": {
+          "faces": 613,
+          "nme": 0.05016535716429467,
+          "nme_inner": 0.04160226340288446,
+          "failure_rate": 0.05872756933115824
+        },
+        "blur": {
+          "faces": 660,
+          "nme": 0.04832616611259533,
+          "nme_inner": 0.04081501758060715,
+          "failure_rate": 0.02878787878787879
+        }
+      },
+      "fullmesh_fast_located": {
+        "pose": {
+          "faces": 228,
+          "nme": 0.07620229094773809,
+          "nme_inner": 0.06433588773526706,
+          "failure_rate": 0.15350877192982457
+        },
+        "expression": {
+          "faces": 291,
+          "nme": 0.0546816798008549,
+          "nme_inner": 0.04410155633377552,
+          "failure_rate": 0.041237113402061855
+        },
+        "illumination": {
+          "faces": 625,
+          "nme": 0.046899159241957346,
+          "nme_inner": 0.038935972469756386,
+          "failure_rate": 0.024
+        },
+        "makeup": {
+          "faces": 176,
+          "nme": 0.04423220966435095,
+          "nme_inner": 0.03588771154429713,
+          "failure_rate": 0.0625
+        },
+        "occlusion": {
+          "faces": 613,
+          "nme": 0.06603884579396636,
+          "nme_inner": 0.05601018380136185,
+          "failure_rate": 0.08319738988580751
+        },
+        "blur": {
+          "faces": 660,
+          "nme": 0.05515057479394037,
+          "nme_inner": 0.046227984023535104,
+          "failure_rate": 0.051515151515151514
+        }
+      }
+    },
+    "comparison": {
+      "fullmesh_fast_vs_mediapipe": {
+        "nme_reduction_pct": 49.711058454061764,
+        "inner_nme_reduction_pct": 45.43611829661064,
+        "bootstrap_nme_diff": {
+          "mean_diff": 0.04195636061949275,
+          "ci_low": 0.03852791188550136,
+          "ci_high": 0.04555562600213098,
+          "p_value": 0.0,
+          "n": 2267
+        },
+        "bootstrap_inner_nme_diff": {
+          "mean_diff": 0.029277833180520317,
+          "ci_low": 0.025963195232358342,
+          "ci_high": 0.03294098763346416,
+          "p_value": 0.0,
+          "n": 2267
+        }
+      },
+      "fullmesh_fast_vs_mediapipe_calibrated": {
+        "nme_reduction_pct": 41.65917227102619,
+        "inner_nme_reduction_pct": 35.631546697868096,
+        "bootstrap_nme_diff": {
+          "mean_diff": 0.030307865016832716,
+          "ci_low": 0.02684143027412302,
+          "ci_high": 0.03393843015867945,
+          "p_value": 0.0,
+          "n": 2267
+        },
+        "bootstrap_inner_nme_diff": {
+          "mean_diff": 0.019462766396087523,
+          "ci_low": 0.016151772642383662,
+          "ci_high": 0.023091184576851522,
+          "p_value": 0.0,
+          "n": 2267
+        }
+      },
+      "fullmesh_fast_located_vs_mediapipe": {
+        "nme_reduction_pct": 42.55182947521386,
+        "inner_nme_reduction_pct": 37.61134724704579,
+        "bootstrap_nme_diff": {
+          "mean_diff": 0.03591393862858615,
+          "ci_low": 0.03324917168686881,
+          "ci_high": 0.0388280500627088,
+          "p_value": 0.0,
+          "n": 2267
+        },
+        "bootstrap_inner_nme_diff": {
+          "mean_diff": 0.024235757623594617,
+          "ci_low": 0.02181971632572042,
+          "ci_high": 0.026986579630239496,
+          "p_value": 0.0,
+          "n": 2267
+        }
+      },
+      "fullmesh_fast_located_vs_mediapipe_calibrated": {
+        "nme_reduction_pct": 33.35366152278939,
+        "inner_nme_reduction_pct": 26.400744302947903,
+        "bootstrap_nme_diff": {
+          "mean_diff": 0.024265443025926123,
+          "ci_low": 0.021553691975117147,
+          "ci_high": 0.02724486222133335,
+          "p_value": 0.0,
+          "n": 2267
+        },
+        "bootstrap_inner_nme_diff": {
+          "mean_diff": 0.014420690839161828,
+          "ci_low": 0.011973394729123754,
+          "ci_high": 0.017192913132911235,
+          "p_value": 0.0,
+          "n": 2267
+        }
+      }
+    },
+    "located_key": "fullmesh_fast_located",
+    "faces_detected": 2267,
+    "faces_total": 2500,
+    "detection_rate": 0.9068
+  }
 }

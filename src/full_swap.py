@@ -166,10 +166,66 @@ def evaluate(cfg: dict[str, Any], device: str = "auto", limit: int | None = None
         "ms_per_face_python": float(np.median(rows["ms"])),
         "model": onnx or f"checkpoints/{checkpoint}.pth", "device": "onnxruntime-cpu" if onnx else str(pred.device),
     }
+    if not onnx:
+        report["benchmark"] = web_benchmark(cfg, pred, checkpoint, test, idx[np.asarray(rows["box_found"], bool)],
+                                            p98, mp)
     name = (f"full_swap_eval_{Path(onnx).stem}.json" if onnx else
             "full_swap_eval.json" if checkpoint == "fullmesh" else f"full_swap_eval_{checkpoint}.json")
     save_json(report, resolve_path(cfg["paths"]["results"]) / name)
     return report
+
+
+def web_benchmark(cfg: dict[str, Any], pred: FullSwapPredictor, name: str, test: dict[str, Any], kept: np.ndarray,
+                  p98: np.ndarray, mp: np.ndarray) -> dict[str, Any]:
+    """The web app's results section for the full-swap model, in src.mediapipe_baseline's format and scoring.
+
+    APAC-Face is scored as the web app runs it: the face found by MediaPipe's face detector (BlazeFace), one pass,
+    the 98 human-trained points mapped to 68. Also the standard WFLW protocol (ground-truth crop). MediaPipe raw and
+    offset-corrected are scored on the same faces, all in original image pixels against the manual annotations.
+    """
+    from .dataset import ATTRIBUTES
+    from .evaluate import predict_test_set
+    from .mediapipe_baseline import _cache_to_original, score
+    from .metrics import relative_improvement
+
+    thr, n_boot = float(cfg["eval"]["failure_threshold"]), int(cfg["eval"]["bootstrap_samples"])
+    mats = test["matrices"][kept]
+    orig = lambda pts: np.stack([_cache_to_original(p, m) for p, m in zip(pts, mats)])  # noqa: E731
+    gt68 = to_68(test["landmarks_orig"][kept], "wflw")
+    mp68 = to_68(orig(mp[..., :2]), "mediapipe")
+    with torch.no_grad():
+        std98 = predict_test_set(pred.model, cfg, pred.device)[kept]
+    located = f"{name}_located"
+    methods = {
+        "mediapipe": ("Google MediaPipe", mp68),
+        "mediapipe_calibrated": ("MediaPipe (calibrated)", apply_offset(mp68, pred.offset)),
+        name: (f"{cfg['experiments'][name].get('label', name)} (WFLW crop)", to_68(std98, "wflw")),
+        located: (f"{cfg['experiments'][name].get('label', name)} (own face detector)", to_68(orig(p98), "wflw")),
+    }
+    out: dict[str, Any] = {"methods": {}, "subsets": {}, "comparison": {}, "located_key": located,
+                           "faces_detected": int(len(kept)), "faces_total": int(len(test["files"])),
+                           "detection_rate": float(len(kept) / len(test["files"]))}
+    nmes, inners = {}, {}
+    attrs = test["attributes"][kept]
+    for key, (label, p68) in methods.items():
+        s = score(p68, gt68, thr)
+        nmes[key], inners[key] = s.pop("_nme"), s.pop("_inner")
+        out["methods"][key] = {"label": label, "detected_faces": s}
+        out["subsets"][key] = {}
+        for j, a in enumerate(ATTRIBUTES):
+            m = attrs[:, j] == 1
+            ss = score(p68[m], gt68[m], thr)
+            out["subsets"][key][a] = {k: ss[k] for k in ("faces", "nme", "nme_inner", "failure_rate")}
+    for key in (name, located):
+        for ref in ("mediapipe", "mediapipe_calibrated"):
+            r, k = out["methods"][ref]["detected_faces"], out["methods"][key]["detected_faces"]
+            out["comparison"][f"{key}_vs_{ref}"] = {
+                "nme_reduction_pct": relative_improvement(r["nme"], k["nme"]),
+                "inner_nme_reduction_pct": relative_improvement(r["nme_inner"], k["nme_inner"]),
+                "bootstrap_nme_diff": paired_bootstrap(nmes[ref], nmes[key], n_boot, cfg["seed"]),
+                "bootstrap_inner_nme_diff": paired_bootstrap(inners[ref], inners[key], n_boot, cfg["seed"]),
+            }
+    return out
 
 
 def main() -> None:
