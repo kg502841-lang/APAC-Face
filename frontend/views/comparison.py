@@ -108,7 +108,7 @@ if mpc:
            f" ({common.p_text(c2['bootstrap_inner_nme_diff']['p_value'])}): the overall lead comes from the jaw line."
            if c2['inner_nme_reduction_pct'] < 0 else
            f"MediaPipe is also worse, by {c2['inner_nme_reduction_pct']:.1f}%"
-           f" ({common.p_text(c2['bootstrap_inner_nme_diff']['p_value'])}).")
+           f" ({common.p_text(c2['bootstrap_inner_nme_diff']['p_value'])})."))
 
 st.markdown("#### Cumulative error distribution")
 fig = go.Figure()
